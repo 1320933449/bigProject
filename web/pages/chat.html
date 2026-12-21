@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<!-- 半导体封测企业内部知识库 RAG 问答助手 —— 单页对话界面（沿用骨架静态页形态，重写交互） -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>企业内部知识库问答</title>
+  <style>
+    /* ===== 基础样式（极简，无独立前端框架） ===== */
+    body { font-family: "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6f8; color: #222; } /* 页面基础字体与背景 */
+    .hidden { display: none; } /* 隐藏元素（登录后切换视图用） */
+    header { background: #1f3a5f; color: #fff; padding: 10px 20px; display: flex; gap: 12px; align-items: center; } /* 顶栏 */
+    header .spacer { flex: 1; } /* 弹性占位把右侧按钮推到最右 */
+    .card { background: #fff; border-radius: 8px; padding: 16px; margin: 16px auto; max-width: 960px; box-shadow: 0 1px 4px rgba(0,0,0,.08); } /* 卡片容器 */
+    input, textarea, button { font-size: 14px; } /* 表单控件字号 */
+    input[type=text], input[type=password] { width: 260px; padding: 6px 8px; margin: 4px 6px 4px 0; } /* 输入框 */
+    textarea { width: 100%; height: 72px; padding: 8px; box-sizing: border-box; } /* 提问输入区 */
+    button { padding: 6px 14px; border: none; border-radius: 4px; background: #1f6feb; color: #fff; cursor: pointer; } /* 主按钮 */
+    button:disabled { background: #9bb7e0; cursor: not-allowed; } /* 禁用态按钮 */
+    .msg { margin: 10px 0; padding: 10px 12px; border-radius: 6px; white-space: pre-wrap; line-height: 1.6; } /* 消息气泡 */
+    .msg.user { background: #e8f0fe; } /* 用户消息底色 */
+    .msg.assistant { background: #f0f2f5; border-left: 4px solid #1f6feb; } /* 正常回答：左侧蓝色竖条 */
+    .msg.fallback { background: #fff7e6; border-left: 4px solid #d48806; } /* 兜底回答：橙色竖条 ✓ 与正常回答样式区分 */
+    .msg.error { background: #fff1f0; border-left: 4px solid #cf1322; } /* 系统错误：红色竖条 */
+    .citations { margin-top: 10px; } /* 引用卡片容器 */
+    .citation { border: 1px solid #d9d9d9; border-radius: 6px; padding: 8px 10px; margin: 6px 0; background: #fff; font-size: 13px; } /* 单条引用卡片 */
+    .citation .meta { color: #555; margin-bottom: 4px; } /* 引用元信息行 */
+    .citation .quote { color: #333; } /* 原句摘录 */
+    .citation button { margin-top: 6px; background: #2f54eb; } /* 打开原 PDF 按钮 */
+    .timings { font-size: 12px; color: #666; margin-top: 6px; } /* 耗时调试面板 */
+    .status { color: #888; font-size: 13px; } /* 状态提示文字 */
+    #loginMsg { color: #cf1322; margin-left: 8px; } /* 登录错误提示 */
+  </style>
+</head>
+<body>
+  <!-- ===== 登录区（未登录时显示） ===== -->
+  <div id="loginView" class="card">
+    <h3>登录 · 企业内部知识库</h3>
+    <input id="username" type="text" placeholder="用户名（如 u_eng）" /> <!-- 用户名输入 -->
+    <input id="password" type="password" placeholder="密码" /> <!-- 口令输入 -->
+    <button id="loginBtn">登录</button> <!-- 触发 POST /login -->
+    <span id="loginMsg"></span> <!-- 登录失败/锁定提示 -->
+  </div>
+
+  <!-- ===== 问答区（登录后显示） ===== -->
+  <div id="chatView" class="hidden">
+    <header>
+      <strong>企业内部知识库问答</strong> <!-- 标题 -->
+      <span id="userInfo" class="status"></span> <!-- 当前用户（姓名/部门/角色） -->
+      <span class="spacer"></span> <!-- 弹性占位 -->
+      <label><input id="debugToggle" type="checkbox" /> 显示耗时</label> <!-- 调试：展开各节点耗时 -->
+      <button id="newSessionBtn">新会话</button> <!-- 重新 POST /session -->
+      <button id="logoutBtn">退出</button> <!-- 清空本地 token -->
+    </header>
+    <div class="card">
+      <div id="messages"></div> <!-- 消息列表（用户问题 + 回答气泡 + 引用卡片） -->
+      <textarea id="question" placeholder="请输入问题（不超过 1000 字），例如：贴片机报 E01 报警怎么处理？"></textarea> <!-- 提问输入框 -->
+      <div style="margin-top:8px; display:flex; gap:10px; align-items:center;">
+        <button id="sendBtn">发送</button> <!-- 提交问题 -->
+        <span id="statusLine" class="status"></span> <!-- 状态提示（生成中/错误） -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== 全局状态 ====================
+    const state = {
+      token: localStorage.getItem("kb_token") || "", // 本地保存的 JWT（只存 user_id 签名串）
+      user: null, // 当前用户信息（来自 /login 响应）
+      sessionId: "", // 当前会话 ID（服务端 /session 生成）
+      busy: false, // 是否有请求进行中（防止重复提交）
+    };
+
+    // DOM 引用（一次取好）
+    const $ = (id) => document.getElementById(id); // 简写
+    const loginView = $("loginView"), chatView = $("chatView"), messagesEl = $("messages"); // 两个视图与消息容器
+
+    // ==================== 基础请求封装 ====================
+    async function api(path, options = {}) { // 带 Bearer token 的 JSON 请求
+      const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {}); // 默认 JSON 头
+      if (state.token) headers["Authorization"] = "Bearer " + state.token; // 已登录则附带 token
+      const resp = await fetch(path, Object.assign({}, options, { headers })); // 发起请求
+      let data = null; // 响应体
+      try { data = await resp.json(); } catch (e) { data = null; } // 尝试解析 JSON（可能为空）
+      if (resp.status === 401) { // token 失效：回到登录页（E1）
+        logout(); // 清理本地态
+        throw new Error("登录已失效，请重新登录"); // 抛错给上层提示
+      }
+      if (!resp.ok) { // 其它非 2xx：抛出后端错误码与消息
+        const msg = data && data.detail ? (data.detail.message || JSON.stringify(data.detail)) : ("HTTP " + resp.status); // 取 detail.message
+        const err = new Error(msg); err.status = resp.status; err.code = data && data.detail ? data.detail.code : ""; throw err; // 附带状态码与错误码
+      }
+      return data; // 返回 JSON
+    }
+
+    // ==================== 登录 / 登出 ====================
+    async function doLogin() { // 登录按钮逻辑
+      const username = $("username").value.trim(); // 用户名
+      const password = $("password").value; // 口令
+      $("loginMsg").textContent = ""; // 清空旧提示
+      try { // 调 /login
+        const resp = await fetch("/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }) }); // POST /login
+        const data = await resp.json(); // 解析响应
+        if (!resp.ok) { $("loginMsg").textContent = (data.detail && data.detail.message) || "登录失败"; return; } // 401/429 统一提示
+        state.token = data.token; state.user = data.user; // 保存 token 与用户
+        localStorage.setItem("kb_token", data.token); // 持久化（刷新页面仍登录）
+        await enterChat(); // 进入问答页（创建会话）
+      } catch (e) { $("loginMsg").textContent = "网络错误：" + e.message; } // 网络异常提示
+    }
+
+    function logout() { // 退出登录：清空本地状态（JWT 无状态，服务端不维护黑名单）
+      state.token = ""; state.user = null; state.sessionId = ""; // 重置内存状态
+      localStorage.removeItem("kb_token"); // 清除本地 token
+      chatView.classList.add("hidden"); loginView.classList.remove("hidden"); // 切回登录视图
+    }
+
+    async function enterChat() { // 登录成功后进入问答
+      loginView.classList.add("hidden"); chatView.classList.remove("hidden"); // 切换视图
+      if (state.user) $("userInfo").textContent = `${state.user.name}（${state.user.department} / ${state.user.roles.join(",")}）`; // 顶部用户信息
+      if (!state.sessionId) { // 还没有会话则创建一个（服务端生成并绑定用户，权限重点）
+        try { const r = await api("/session", { method: "POST", body: "{}" }); state.sessionId = r.session_id; } catch (e) { $("statusLine").textContent = "创建会话失败：" + e.message; } // 失败提示
+      }
+      messagesEl.innerHTML = ""; // 新会话清空消息列表
+    }
+
+    // ==================== 消息渲染 ====================
+    function addBubble(role, text = "") { // 添加一个消息气泡，返回元素
+      const div = document.createElement("div"); // 创建容器
+      div.className = "msg " + role; // 按角色/状态给样式类（user/assistant/fallback/error）
+      div.textContent = text; // 初始文本
+      messagesEl.appendChild(div); // 插入消息列表
+      div.scrollIntoView({ block: "end" }); // 滚动到最新
+      return div; // 返回元素供后续增量更新
+    }
+
+    function addCitations(bubble, citations) { // 渲染引用卡片（文档名/版本/页码/原句/打开原 PDF）
+      if (!citations || !citations.length) return; // 没有引用不渲染
+      const wrap = document.createElement("div"); wrap.className = "citations"; // 卡片容器
+      citations.forEach((c) => { // 逐条引用
+        const card = document.createElement("div"); card.className = "citation"; // 单条卡片
+        const meta = document.createElement("div"); meta.className = "meta"; // 元信息行
+        const pages = c.page === c.page_end ? `第${c.page}页` : `第${c.page}–${c.page_end}页`; // 页码展示（单页/跨页）
+        meta.textContent = `${c.file_title} ${c.doc_version} · ${pages}`; // 文档名 + 版本 + 页码
+        const quote = document.createElement("div"); quote.className = "quote"; quote.textContent = "原文：" + c.quote; // 原句摘录
+        const btn = document.createElement("button"); btn.textContent = "打开原 PDF"; // 打开原文按钮
+        btn.onclick = async () => { // 点击：先取短期 ticket 再打开 PDF 定位到页
+          try { const r = await api(`/files/${encodeURIComponent(c.doc_id)}/ticket`, { method: "POST", body: "{}" }); window.open(r.url + "#page=" + c.page, "_blank"); } catch (e) { alert("打开原文失败：" + e.message); } // 新标签页打开 #page=X
+        };
+        card.appendChild(meta); card.appendChild(quote); card.appendChild(btn); wrap.appendChild(card); // 组装卡片
+      });
+      bubble.insertAdjacentElement("afterend", wrap); // 插在回答气泡之后
+    }
+
+    function renderTimings(bubble, timings) { // 渲染耗时调试面板（勾选“显示耗时”时）
+      if (!$("debugToggle").checked || !timings) return; // 未开启或没有数据
+      const div = document.createElement("div"); div.className = "timings"; // 面板容器
+      div.textContent = "各节点耗时(ms)：" + Object.entries(timings).map(([k, v]) => `${k}=${v}`).join("，"); // 拼成一行展示
+      bubble.insertAdjacentElement("afterend", div); // 插在气泡后
+    }
+
+    // ==================== 发送问题 + 读取 SSE 流 ====================
+    async function sendQuestion() { // 发送按钮逻辑
+      const question = $("question").value.trim(); // 取问题
+      if (!question) return; // 空问题不发送
+      if (question.length > 1000) { $("statusLine").textContent = "问题过长（不超过 1000 字）"; return; } // 前端长度校验（E3，后端同样校验）
+      if (state.busy) return; // 防重入
+      state.busy = true; $("sendBtn").disabled = true; $("statusLine").textContent = "生成中…"; // 置忙状态
+      addBubble("user", question); // 渲染用户气泡
+      $("question").value = ""; // 清空输入框
+      const bubble = addBubble("assistant", ""); // 占位：助手气泡（先为正常样式）
+      try { // 提交 + 读流
+        await api("/query", { method: "POST", body: JSON.stringify({ session_id: state.sessionId, question }) }); // POST /query（202 后台任务）
+        await readStream(bubble); // 读取 /stream/{session_id}（fetch + ReadableStream，可带 Authorization 头）
+      } catch (e) { // 提交失败 / 读流异常
+        bubble.className = "msg error"; bubble.textContent = "请求失败：" + e.message; // 以错误样式显示
+      } finally { // 清理状态
+        state.busy = false; $("sendBtn").disabled = false; $("statusLine").textContent = ""; // 恢复可输入
+      }
+    }
+
+    async function readStream(bubble) { // 读取 SSE 流并渲染 DELTA / FINAL / ERROR
+      const resp = await fetch(`/stream/${state.sessionId}`, { headers: { Authorization: "Bearer " + state.token } }); // 带 token 取 SSE
+      if (!resp.ok || !resp.body) throw new Error("SSE 连接失败（HTTP " + resp.status + "）"); // 401/403/网络失败
+      const reader = resp.body.getReader(); // 字节流读取器
+      const decoder = new TextDecoder("utf-8"); // UTF-8 解码器
+      let buffer = ""; // 文本缓冲（按 \n\n 分帧）
+      let streamedText = ""; // 累计的 DELTA 文本
+      while (true) { // 循环读流
+        const { value, done } = await reader.read(); // 读一块字节
+        if (done) break; // 流结束
+        buffer += decoder.decode(value, { stream: true }); // 追加解码文本
+        let idx; // 帧分隔位置
+        while ((idx = buffer.indexOf("\n\n")) >= 0) { // 每找到一个完整 SSE 帧
+          const frame = buffer.slice(0, idx); buffer = buffer.slice(idx + 2); // 取出该帧
+          let event = "message", dataLine = ""; // 帧内字段
+          frame.split("\n").forEach((line) => { // 逐行解析
+            if (line.startsWith("event:")) event = line.slice(6).trim(); // 事件名
+            else if (line.startsWith("data:")) dataLine += line.slice(5).trim(); // 数据行
+          });
+          let data = {}; try { data = JSON.parse(dataLine || "{}"); } catch (e) { data = {}; } // 解析 JSON 负载
+          if (event === "delta") { streamedText += data.delta || ""; bubble.textContent = streamedText; bubble.scrollIntoView({ block: "end" }); } // DELTA：增量追加
+          else if (event === "final") { onFinal(bubble, data, streamedText); break; } // FINAL：权威输出
+          else if (event === "error") { onError(bubble, data, streamedText); break; } // ERROR：系统错误
+        }
+      }
+    }
+
+    function onFinal(bubble, data, streamedText) { // 处理 FINAL（权威输出）
+      if (data.status === "fallback") { // 兜底（含 E11 引用校验失败后的整段替换）
+        bubble.className = "msg fallback"; bubble.textContent = data.answer || streamedText; // 用 FINAL.answer 覆盖已渲染的 DELTA（SPEC §4.2）
+      } else { // 正常回答
+        bubble.className = "msg assistant"; bubble.textContent = data.answer || streamedText; // 以 FINAL.answer 为准
+        addCitations(bubble, data.citations); // 渲染引用卡片
+      }
+      renderTimings(bubble, data.timings); // 可选：展示各节点耗时
+    }
+
+    function onError(bubble, data, streamedText) { // 处理 ERROR（检索/生成服务不可用，E7/E10）
+      if (data.partial_answer) { const old = addBubble("assistant", data.partial_answer + "\n（回答未完成）"); bubble.remove(); bubble = old; } // 已输出部分保留并标注未完成（E10）
+      else { bubble.textContent = streamedText; } // 保留已流式输出的部分（如有）
+      const err = document.createElement("div"); err.className = "msg error"; err.textContent = `[${data.code || "ERROR"}] ${data.message || "服务暂时不可用"}`; // 错误气泡（含错误码）
+      bubble.insertAdjacentElement("afterend", err); // 显示在回答之后
+    }
+
+    // ==================== 事件绑定与启动 ====================
+    $("loginBtn").onclick = doLogin; // 登录按钮
+    $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); }); // 回车登录
+    $("sendBtn").onclick = sendQuestion; // 发送按钮
+    $("question").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendQuestion(); } }); // 回车发送（Shift+回车换行）
+    $("newSessionBtn").onclick = async () => { // 新会话：重新 POST /session 并清空消息
+      state.sessionId = ""; try { await enterChat(); } catch (e) { $("statusLine").textContent = "创建会话失败：" + e.message; } // 创建并清空
+    };
+    $("logoutBtn").onclick = logout; // 退出按钮
+
+    (async function boot() { // 页面启动：若本地有 token 则尝试直接进入
+      if (state.token) { try { await enterChat(); } catch (e) { logout(); } } // token 可能已过期，失败即回登录
+    })();
+  </script>
+</body>
+</html>

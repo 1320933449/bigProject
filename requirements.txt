@@ -1,0 +1,41 @@
+# 半导体封测企业内部知识库 RAG 问答助手 —— 运行时依赖
+# 版本锁定依据：docs/SPEC.md §8.1（实测环境 p311_1015，Python 3.11.18）
+# PRD v0.14：外部能力全部使用腾讯云托管服务（不再本地部署 BGE / MinerU，不租 GPU）；
+#            文档解析为本地 PyMuPDF（仅文本型 PDF，无 OCR）；OCR 与 COS 本期不做（后期迭代）
+# 待装项（对应里程碑补装后回写锁定，见 SPEC §8.1）：
+#   - tencentcloud-sdk-python（-lkeap）  M4 知识引擎 RunRerank
+#   - tcvectordb                        M1 腾讯云向量数据库 VectorDB SDK（默认向量库）
+#   - tcvdb-text                        M2 腾讯云官方 BM25 稀疏向量工具包
+#   - passlib[bcrypt]（或 bcrypt）      M3 密码加盐哈希
+#   - ragas                             M6 评测四指标
+
+# Web / API
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.14.4
+
+# LangChain / LangGraph
+langgraph==1.2.24
+langchain==1.5.2
+langchain-core==1.8.5
+langchain-openai==1.8.5
+langchain-text-splitters==1.2.0
+openai==3.60.0
+
+# 存储 / 配置
+pymongo==4.20.2
+PyYAML==6.0.4
+python-dotenv==1.2.4
+PyJWT==2.15.1
+# 仅回退实现 VECTOR_STORE=milvus 时使用；默认腾讯云 VectorDB 使用待装的 tcvectordb
+pymilvus==3.0.4
+
+# 本地文本型 PDF 解析（PyMuPDF，无 OCR）+ HTTP 调用
+pymupdf==2.3
+requests==2.34.2
+httpx==0.29.0
+
+# 数据处理 / 评测数据集
+numpy==2.4.6
+pandas==3.1.1
+datasets==5.2.0

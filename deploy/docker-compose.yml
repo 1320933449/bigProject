@@ -1,0 +1,29 @@
+# 腾讯云部署编排（PRD v0.14 / SPEC v1.5）
+# 默认：api 单容器（CPU）+ 本地调试 MongoDB 容器；外部能力全部走腾讯云托管 API（混元 / Embedding / RunRerank / VectorDB）。
+# 回退方案：若 T1.3 验证 VectorDB 数组 ACL 过滤不通过，再按 deploy/README.md 追加 Milvus 容器并设置 VECTOR_STORE=milvus。
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    env_file:
+      - .env                      # 线上环境变量（Tencent SecretId/Key、VectorDB、混元 Key、AUTH_SECRET 等）
+    ports:
+      - "8001:8001"               # 检索服务端口
+    volumes:
+      - ../data:/app/data         # data/raw 原始 PDF、data/parsed 解析缓存、index_meta.json、报告
+      - ../manifests:/app/manifests:ro   # 文档清单只读挂载
+      - ../config:/app/config:ro         # users.yaml 等只读挂载
+      - ../eval:/app/eval:ro             # 评测测试集只读挂载
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7                # 会话与多轮历史（云上可改为腾讯云数据库 MongoDB 托管，改 MONGO_URL 即可）
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db       # 数据卷持久化
+    restart: unless-stopped
+
+volumes:
+  mongo_data: {}

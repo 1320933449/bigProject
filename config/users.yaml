@@ -1,0 +1,28 @@
+# 合成测试账号（仅本地调试 / 演示用；测试口令统一为 Test@12345；请勿用于生产环境）
+# 字段：user_id / name / department / roles[] / password_hash（PBKDF2-HMAC-SHA256 加盐哈希）
+users:
+  - user_id: u_eng                    # 设备部工程师：正常问答、设备 SOP
+    name: 张工                        # 合成姓名
+    department: 设备部                # 部门（用于部门级 ACL）
+    roles: [ENGINEER]                 # 角色：设备/工艺工程师
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_op                     # 生产部一线操作员：越权对照（非 HR）
+    name: 李操作                      # 合成姓名
+    department: 生产部                # 部门
+    roles: [OPERATOR]                 # 角色：一线操作员
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_func                   # 人力资源部职能员工：制度类问答、越权对照
+    name: 王职能                      # 合成姓名
+    department: 人力资源部            # 部门
+    roles: [FUNC]                     # 角色：职能部门员工
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_hr                     # 人力资源部 HR：可读《薪酬管理制度》
+    name: 赵人事                      # 合成姓名
+    department: 人力资源部            # 部门
+    roles: [HR]                       # 角色：人事
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_mgr                    # 总经办管理人员：可读《薪酬管理制度》
+    name: 陈经理                      # 合成姓名
+    department: 总经办                # 部门
+    roles: [MANAGER]                  # 角色：部门管理人员
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345

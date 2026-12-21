@@ -1,0 +1,36 @@
+# ===== 密钥 / 本地配置 =====
+.env
+.env.*
+!.env.example
+
+# ===== 运行数据（原始/解析产物、索引元数据、报告、锁） =====
+data/
+temp-files/
+*.log
+
+# ===== 本地调研素材（下载的公开参考 PDF 与抽取文本，仅本地留档，不提交） =====
+research/
+
+# ===== 模型缓存 =====
+models/
+modelscope_cache/
+huggingface_cache/
+*.safetensors
+*.bin
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+
+# ===== IDE / OS =====
+.idea/
+.DS_Store
+Thumbs.db

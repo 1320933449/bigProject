@@ -1,0 +1,22 @@
+# 检索服务镜像（CPU 单容器；PDF 解析由本地 PyMuPDF 在容器内完成；无 GPU / OCR / COS）
+FROM python:3.11-slim
+
+# 工作目录
+WORKDIR /app
+
+# 关闭字节码缓存、日志实时输出
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# 先装依赖（利用镜像层缓存）
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 拷贝项目代码
+COPY . .
+
+# 检索服务端口
+EXPOSE 8001
+
+# 启动 FastAPI 检索服务（单 worker；task_utils 状态在进程内存）
+CMD ["uvicorn", "web.api.query_service:app", "--host", "0.0.0.0", "--port", "8001"]

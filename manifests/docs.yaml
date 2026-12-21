@@ -1,0 +1,181 @@
+# 文档清单（manifests/docs.yaml）
+# 说明：本批语料为 12 份合成中文文本型 PDF（9 个 doc_id，SYN-001…SYN-009），全部为“现行”或“作废”版本条目；
+#       PDF 文件需先生成放到 data/raw/<doc_id>/ 下再执行 cli ingest；公开 OCR 文档 PUB-001/002 本批不使用。
+docs:
+  # ===== SYN-001 贴片机作业标准（v1.0 作废 + v2.0 现行，版本对）=====
+  - doc_id: SYN-001
+    title: 贴片机作业标准
+    version: "1.0"
+    status: 作废                        # 旧版本：仅作审计，不参与检索
+    effective_date: "2024-01-01"
+    supersedes: null                    # 首个版本无替代对象
+    equipment_model: ["贴片机 SMT-800"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: sop
+    allowed_roles: [ALL]                # 全员可读
+    allowed_departments: []
+    file_path: data/raw/SYN-001/SYN-001-v1.0.pdf
+    source: 合成语料（封测企业内部风格）
+  - doc_id: SYN-001
+    title: 贴片机作业标准
+    version: "2.0"
+    status: 现行                        # 现行版：参与检索与回答
+    effective_date: "2025-06-01"
+    supersedes: "1.0"                   # 替代同 doc_id 的 1.0 版本
+    equipment_model: ["贴片机 SMT-800"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: sop
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-001/SYN-001-v2.0.pdf
+    source: 合成语料（封测企业内部风格）
+  # ===== SYN-002 焊线机作业标准（v1.0 作废 + v2.0 现行，版本对）=====
+  - doc_id: SYN-002
+    title: 焊线机作业标准
+    version: "1.0"
+    status: 作废
+    effective_date: "2024-03-01"
+    supersedes: null
+    equipment_model: ["焊线机 WB-200"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: sop
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-002/SYN-002-v1.0.pdf
+    source: 合成语料（封测企业内部风格）
+  - doc_id: SYN-002
+    title: 焊线机作业标准
+    version: "2.0"
+    status: 现行
+    effective_date: "2025-08-01"
+    supersedes: "1.0"
+    equipment_model: ["焊线机 WB-200"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: sop
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-002/SYN-002-v2.0.pdf
+    source: 合成语料（封测企业内部风格）
+  # ===== SYN-003 薪酬管理制度（受限文档：仅 HR / MANAGER 可读）=====
+  - doc_id: SYN-003
+    title: 薪酬管理制度
+    version: "1.0"
+    status: 现行
+    effective_date: "2025-01-01"
+    supersedes: null
+    equipment_model: []
+    department: 人力资源部
+    contact: 人力资源部-赵人事（合成）
+    category: regulation
+    allowed_roles: [HR, MANAGER]        # 受限：只允许 HR 与 MANAGER 角色访问
+    allowed_departments: []
+    file_path: data/raw/SYN-003/SYN-003-v1.0.pdf
+    source: 合成语料（脱敏制度样本）
+  # ===== SYN-004 塑封机作业标准（v1.0 作废 + v2.0 现行，版本对）=====
+  - doc_id: SYN-004
+    title: 塑封机作业标准
+    version: "1.0"
+    status: 作废
+    effective_date: "2024-05-01"
+    supersedes: null
+    equipment_model: ["塑封机 MOLD-300"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: sop
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-004/SYN-004-v1.0.pdf
+    source: 合成语料（封测企业内部风格）
+  - doc_id: SYN-004
+    title: 塑封机作业标准
+    version: "2.0"
+    status: 现行
+    effective_date: "2025-09-01"
+    supersedes: "1.0"
+    equipment_model: ["塑封机 MOLD-300"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: sop
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-004/SYN-004-v2.0.pdf
+    source: 合成语料（封测企业内部风格）
+  # ===== SYN-005 测试设备故障排查手册 =====
+  - doc_id: SYN-005
+    title: 测试设备故障排查手册
+    version: "1.0"
+    status: 现行
+    effective_date: "2025-02-01"
+    supersedes: null
+    equipment_model: ["测试机 T-900", "分选机 H-500"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: fault
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-005/SYN-005-v1.0.pdf
+    source: 合成语料（封测企业内部风格）
+  # ===== SYN-006 洁净车间 / ESD 管理制度 =====
+  - doc_id: SYN-006
+    title: 洁净车间与ESD管理制度
+    version: "1.0"
+    status: 现行
+    effective_date: "2025-01-15"
+    supersedes: null
+    equipment_model: []
+    department: 生产部
+    contact: 生产部-李操作（合成）
+    category: regulation
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-006/SYN-006-v1.0.pdf
+    source: 合成语料（脱敏制度样本）
+  # ===== SYN-007 设备点检与校准作业指导书 =====
+  - doc_id: SYN-007
+    title: 设备点检与校准作业指导书
+    version: "1.0"
+    status: 现行
+    effective_date: "2025-03-01"
+    supersedes: null
+    equipment_model: ["通用设备"]
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: sop
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-007/SYN-007-v1.0.pdf
+    source: 合成语料（封测企业内部风格）
+  # ===== SYN-008 设备故障报修与升级流程 =====
+  - doc_id: SYN-008
+    title: 设备故障报修与升级流程
+    version: "1.0"
+    status: 现行
+    effective_date: "2025-04-01"
+    supersedes: null
+    equipment_model: []
+    department: 设备部
+    contact: 设备部-张工（合成）
+    category: regulation
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-008/SYN-008-v1.0.pdf
+    source: 合成语料（脱敏制度样本）
+  # ===== SYN-009 培训与上岗资质管理制度 =====
+  - doc_id: SYN-009
+    title: 培训与上岗资质管理制度
+    version: "1.0"
+    status: 现行
+    effective_date: "2025-05-01"
+    supersedes: null
+    equipment_model: []
+    department: 人力资源部
+    contact: 人力资源部-赵人事（合成）
+    category: regulation
+    allowed_roles: [ALL]
+    allowed_departments: []
+    file_path: data/raw/SYN-009/SYN-009-v1.0.pdf
+    source: 合成语料（脱敏制度样本）
