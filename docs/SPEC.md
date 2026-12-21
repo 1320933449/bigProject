@@ -2,13 +2,13 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | v1.5（2026-12-21，本期移除 OCR/扫描件与 COS：文档解析改为本地 PyMuPDF 文本型 PDF；其余腾讯云托管接口保留；OCR 后期迭代再上） |
-| 依据 | [docs/PRD.md](PRD.md) v0.14（需求与验收门槛以 PRD 为准；语料仅中文文本型 PDF） |
+| 版本 | v1.6（2026-12-21，向量库切换为 Milvus：腾讯云 VectorDB 未开放，当前主用腾讯云 CVM 自建 Milvus 3.0.x，`VECTOR_STORE=milvus`；VectorDB 实现保留后期可选） |
+| 依据 | [docs/PRD.md](PRD.md) v0.15（需求与验收门槛以 PRD 为准；语料仅中文文本型 PDF） |
 | 代码基底 | `C:\rags`（knowledge_base_1015）：LangGraph 双工作流 + FastAPI + SSE + Milvus + BGE-M3 + HyDE + RRF + Rerank + MongoDB 历史（骨架为旧技术栈，按 D3、D9–D12 改造为腾讯云托管接口） |
 | 读者 | 用 Vibe Coding 实现本项目的开发者 / 编码助手、测试人员 |
 | 范围 | 只定义目录结构、模块接口、数据流、任务拆解与里程碑、依赖、最小验证命令；**不含实现代码** |
 
-> 约定：`F1–F12` 为 PRD 功能编号，`E1–E19` 为 PRD §4.3 异常编号，`T<x>.<y>` 为本 SPEC 任务编号。凡引用“PRD §x”均指 `docs/PRD.md` v0.13 对应章节。
+> 约定：`F1–F12` 为 PRD 功能编号，`E1–E19` 为 PRD §4.3 异常编号，`T<x>.<y>` 为本 SPEC 任务编号。凡引用“PRD §x”均指 `docs/PRD.md` v0.15 对应章节。
 
 ---
 
@@ -19,14 +19,14 @@
 | 组件 | 形态 | 职责 | 关键依赖 |
 |---|---|---|---|
 | Web 单页（`web/pages/chat.html`） | 静态页 | 登录、提问、SSE 渲染、引用卡片、兜底分区、耗时面板 | 检索服务 8001 |
-| 检索服务（`web/api/query_service.py`） | FastAPI，容器 `api`（CPU），端口 8001 | 登录/鉴权、会话、SSE、文件鉴权接口、承载 `KBQueryWorkflow` | 腾讯云 VectorDB（回退 Milvus）、MongoDB、腾讯云 Embedding API、BM25（tcvdb-text）、知识引擎 RunRerank、混元 LLM API |
+| 检索服务（`web/api/query_service.py`） | FastAPI，容器 `api`（CPU），端口 8001 | 登录/鉴权、会话、SSE、文件鉴权接口、承载 `KBQueryWorkflow` | 向量库（当前 Milvus，`VECTOR_STORE=milvus`；VectorDB 后期可选）、MongoDB、腾讯云 Embedding API、BM25（tcvdb-text）、知识引擎 RunRerank、混元/TokenHub LLM API |
 | 查询工作流（`processor/query_processor/`） | LangGraph StateGraph | 查询理解 → 召回（A ∥ B）→ RRF → Rerank → 证据判定 → 生成 / 兜底 | 同上 |
-| 离线入库 CLI（`cli/` + `processor/import_processor/`） | 命令行进程 | manifest 校验、本地 PyMuPDF 解析文本型 PDF、切块、Embedding + BM25、VectorDB staging → active | PyMuPDF、腾讯云 Embedding API、tcvdb-text、VectorDB、data/ |
+| 离线入库 CLI（`cli/` + `processor/import_processor/`） | 命令行进程 | manifest 校验、本地 PyMuPDF 解析文本型 PDF、切块、Embedding + BM25、向量库 staging → active | PyMuPDF、腾讯云 Embedding API、tcvdb-text、Milvus（当前）/ VectorDB（可选）、data/ |
 | 本地 PDF 解析（PyMuPDF） | 本地 Python 库（非外部接口） | 抽取**文本型 PDF** 的文字层（逐页文本块 + 页码）；**无 OCR**：扫描件/无文字层 PDF 拒绝（OCR 后期迭代再上腾讯云 OCR 多模态文档解析） | `pymupdf 2.3` |
 | 腾讯云 Embedding API | 托管 API（OpenAI 兼容 `POST /v1/embeddings`，`hunyuan-embedding`，1024 维；备选 TokenHub `kinfra-text-embedding-0.6b`，1024 维） | 文档 / 查询稠密向量 | `EMBEDDING_API_BASE / EMBEDDING_API_KEY / EMBEDDING_MODEL` |
 | BM25 稀疏（`tcvdb-text`） | 本地工具包（无模型推理） | 文档 `encode_texts` / 查询 `encode_queries` 生成稀疏向量（中文默认词典） | `tcvdb-text` |
-| 腾讯云向量数据库 VectorDB | 托管实例（默认 `VECTOR_STORE=tencent_vectordb`） | 稠密 + 稀疏混合检索、标量过滤（status / ACL / 型号） | 控制台实例 URL / 用户名 / Key |
-| 回退向量库 Milvus（仅 `VECTOR_STORE=milvus` 时启用） | 腾讯云 CVM 自建容器（Milvus 3.0.x + etcd + 内置 MinIO） | VectorDB 数组过滤验证不通过时的回退实现，逻辑 schema 与 VectorDB 等价 | pymilvus 3.0.4 |
+| Milvus 向量库（当前主用，`VECTOR_STORE=milvus`） | 腾讯云 CVM 自建容器（Milvus 3.0.x + etcd + 内置 MinIO，`deploy/milvus-compose.yml`） | 稠密 + 稀疏混合检索、标量过滤（status / ACL / 型号）；`ARRAY_CONTAINS` 前置过滤 | pymilvus 3.0.4；`MILVUS_URL` |
+| 腾讯云向量数据库 VectorDB（后期可选，`VECTOR_STORE=tencent_vectordb`） | 托管实例（当前未开放） | 与 Milvus 逻辑 schema 等价；开放后切回需重建索引 | `tcvectordb 2.1.1`；控制台实例 URL / 用户名 / Key |
 | 腾讯云知识引擎原子能力 RunRerank | 托管 API（`lkeap.tencentcloudapi.com`，Version 2024-05-22，地域 `ap-guangzhou` / `ap-beijing`，模型 `lke-reranker-base`） | 重排打分（原始分，可负；Query+Docs 总长 ≤ 2000 字符） | 腾讯云 SDK（lkeap）、`TENCENTCLOUD_SECRET_ID/KEY` |
 | MongoDB | 容器 `mongo`（本地/单机调试）或腾讯云数据库 MongoDB 托管 | 会话（sessions）、多轮历史（chat_messages） | `MONGO_URL` |
 | 生成 LLM | 腾讯云混元 OpenAI 兼容 API | 查询改写、HyDE、回答生成、评测裁判 | `OPENAI_API_BASE/API_KEY/LLM_DEFAULT_MODEL` |
@@ -168,7 +168,7 @@ project2/
 | D8 | 评测：RAGAS 的裁判 LLM 走腾讯云混元 API、裁判 Embedding 走腾讯云 Embedding API（不再使用本地 BGE-M3、不走 OpenAI 默认）；RAGAS 仅在可回答题子集计算 | PRD §5.4.3、7.9、11.7 |
 | D9 | 向量混合检索：每个路由内用 VectorDB `hybrid_search`（`ann` 稠密 + `match` 稀疏 + `rerank` `WeightedRerank(['vector','sparse_vector'], [0.8,0.2])`，或 `RerankRrf(rrf_k=60)`；默认 Weighted 0.8/0.2）；关闭稀疏时该路由改用纯稠密检索；两路（原查询 / HyDE）用客户端 RRF（k=60，排名从 1 起算）合并为 20 条候选 | PRD §5.2.2、6.1；`hybrid_search` 与过滤表达式语法、数组过滤（ACL/型号）在 T1.3 于真实 VectorDB 实例上验证；Milvus 3.0.x 回退实现使用 `WeightedRanker(norm_score=True)` + `ARRAY_CONTAINS` |
 | D10 | Rerank 过滤规则：知识引擎 `RunRerank` 原始分（实数，可为负，越大越相关）≥ `RERANK_SCORE_THRESHOLD`（评测集原始分标定），按分数降序取前 `RERANK_TOP_N=5`；送打分的候选文本按 `RERANK_MAX_TOTAL_CHARS=2000`（Query+Docs 总长上限）截断；骨架断崖截断停用 | PRD §5.2.3、7.2；不再做 sigmoid 归一化 |
-| D11 | **向量存储适配层 `VectorStore`**（`processor/common/vector_store/`）：默认 `TencentVectorDBStore`；若 T1.3 验证 VectorDB 不支持数组字段 ACL/型号过滤（`acl_roles` / `acl_departments` / `equipment_model` 包含匹配）或过滤无法前置生效，则通过 `VECTOR_STORE=milvus` 切换到 `MilvusStore`（Milvus 3.0.x 自建于腾讯云 CVM）。两种实现逻辑集合等价（`kb_chunks_v2`）；业务代码不得绕过适配层直接调用厂商 SDK | 权限过滤必须“先过滤后召回”（红线）；回退不改变语义，配置切换即可 |
+| D11 | **向量存储适配层 `VectorStore`**（`processor/common/vector_store/`）：**当前默认 `MilvusStore`**（`VECTOR_STORE=milvus`，腾讯云 CVM 自建 Milvus 3.0.x + pymilvus 3.0.4，`deploy/milvus-compose.yml`）——因腾讯云 VectorDB 当前未开放；`TencentVectorDBStore`（`tcvectordb`）实现保留，待 VectorDB 开放后可通过 `VECTOR_STORE=tencent_vectordb` 切回（`index_meta.json` 记录 `vector_store`，切换需重建索引）。两种实现逻辑集合等价（`kb_chunks_v2`）；业务代码不得绕过适配层直接调用厂商 SDK | 权限过滤必须“先过滤后召回”（红线）；实现可切换、语义不变（PRD v0.15） |
 | D12 | **文档解析使用本地 PyMuPDF 抽取文本型 PDF 的文字层（无 OCR、无 COS、无外部解析接口）**：逐页抽取文本块，输出 `full.md` + `content_list.json`（`block → page_idx`，页码 = PyMuPDF `page.number + 1`）+ `meta.json`，缓存到 `data/parsed/<doc_id>/<version>/`；全文字层有效字符数低于 `PARSE_MIN_TEXT_CHARS` 判定为扫描件/无文字层 → `SCANNED_PDF_UNSUPPORTED`（“暂不支持 OCR”）；**OCR（腾讯云 OCR 多模态文档解析）与扫描件支持列为后期迭代**，不在本期 | PRD §5.1.1、§8.2；不再使用 MinerU、无 GPU |
 
 ---
@@ -590,10 +590,10 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 | `numpy` / `pandas` / `datasets` | `2.4.6` / `3.1.1` / `5.2.0` | 已装 | 向量处理 / 评测数据集 |
 | `pymupdf` / `pymupdf4llm` | `2.3` / `2.3` | 已装 | **主解析器**：文本型 PDF 文字层抽取（`parser=pymupdf`，无 OCR）；辅助：生成合成文本 PDF、页数统计 |
 | `pytest` | `9.2.0` | 已装 | 测试（`requirements-dev.txt`） |
-| `pymilvus` | `3.0.4` | 已装 | **仅回退实现 `VECTOR_STORE=milvus` 时使用**（`MilvusStore`）；默认 VectorDB 不需要；requirements 中标注“回退” |
+| `pymilvus` | `3.0.4` | 已装 | **当前主用向量库 Milvus 的 SDK**（`MilvusStore`，`VECTOR_STORE=milvus`）；VectorDB 后期可选 |
 | `tencentcloud-sdk-python`（或 `-lkeap` 子包） | 待装（M4 前补装并锁定） | 待装 | 腾讯云知识引擎 RunRerank（TC3 鉴权） |
-| `tcvectordb` | 待装（M1 前补装并锁定） | 待装 | 腾讯云向量数据库 Python SDK（集合 / 写入 / 检索 / 过滤） |
-| `tcvdb-text` | 待装（M2 前补装并锁定） | 待装 | 腾讯云官方 BM25 稀疏向量工具包（`BM25Encoder.default("zh")`） |
+| `tcvectordb` | `2.1.1` | 已装（M1 前锁定） | 腾讯云向量数据库 Python SDK（集合 / 写入 / 检索 / 过滤） |
+| `tcvdb-text` | `1.1.2` | 已装（M2 前锁定） | 腾讯云官方 BM25 稀疏向量工具包（`BM25Encoder.default("zh")`） |
 | `passlib[bcrypt]`（或 `bcrypt`） | 待装（M3 补装并锁定；或改用标准库 PBKDF2） | 待装 | 密码加盐哈希 |
 | `ragas` | 待装（M6 补装并锁定） | 待装 | 评测四指标；仅评测环境 |
 | `pytest-asyncio` | 待装（测试需要时补装并锁定） | 待装 | 异步测试 |
@@ -610,14 +610,14 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 | 文档解析 | 本地 `PyMuPDF 2.3`（仅文本型 PDF 抽取文字层，**无 OCR**） | 不调用外部解析接口；扫描件/无文字层 PDF 拒绝（`SCANNED_PDF_UNSUPPORTED`，提示暂不支持 OCR）；OCR（腾讯云 OCR 多模态文档解析）列为后期迭代 |
 | 生成 LLM / 裁判 LLM | 腾讯云混元（OpenAI 兼容端点） | `OPENAI_API_BASE / OPENAI_API_KEY / LLM_DEFAULT_MODEL`；`temperature ≤ 0.2`；裁判尽量选不同模型 |
 | 评测 Embedding | 腾讯云 Embedding API | 供 RAGAS `answer_relevancy` 使用；禁止默认走 OpenAI、不再使用本地 BGE-M3 适配层 |
-| 向量库 | 腾讯云向量数据库 VectorDB（回退 Milvus） | 见 8.3；本期不使用 COS |
+| 向量库 | Milvus（腾讯云 CVM 自建，当前主用）；腾讯云 VectorDB 后期可选 | 见 8.3；本期不使用 COS |
 
 ### 8.3 基础设施
 
 | 组件 | 版本 / 规格 | 备注 |
 |---|---|---|
-| 腾讯云向量数据库 VectorDB | 托管实例（规格按控制台，按量/包月） | 默认 `VECTOR_STORE=tencent_vectordb`；实例 URL / 用户名 / Key 入 `.env`；T1.3 验证数组 ACL 过滤与 hybrid_search |
-| 回退 Milvus（可选，仅 `VECTOR_STORE=milvus`） | `milvusdb/milvus:v3.0.x`（standalone，与 pymilvus 3.0.4 匹配）+ etcd 3.5.x + 内置 MinIO | 只在 VectorDB 数组过滤验证不通过时部署于腾讯云 CVM；逻辑 schema 与 VectorDB 等价 |
+| Milvus（当前主用，`VECTOR_STORE=milvus`） | `milvusdb/milvus:v3.0.x`（standalone，与 pymilvus 3.0.4 匹配）+ etcd 3.5.x + 内置 MinIO，`deploy/milvus-compose.yml` | 部署于腾讯云 CVM；`MILVUS_URL` 入 `.env`；`ARRAY_CONTAINS` 数组 ACL/型号过滤 + `WeightedRanker(norm_score=True)` 0.8/0.2 |
+| 腾讯云向量数据库 VectorDB（后期可选，当前未开放） | 托管实例（规格按控制台，按量/包月） | 仅 `VECTOR_STORE=tencent_vectordb` 时使用；实例 URL / 用户名 / Key 入 `.env`；`TencentVectorDBStore` 实现保留 |
 | 腾讯云托管 API | 知识引擎原子能力（RunRerank）、混元 LLM、Embedding API | 均需在控制台开通并配置密钥；地域 `ap-guangzhou`（或 `ap-beijing`，以 RunRerank 支持为准） |
 | MongoDB | 本地/单机 `mongo:7` 容器；或腾讯云数据库 MongoDB 托管实例 | 端口 27017；通过 `MONGO_URL` 切换；数据卷持久化 |
 | 应用服务器 | 腾讯云 **CPU** 云服务器 2–4 vCPU / 8–16GB | 仅运行 `api` 容器与 CLI；**不再租用 GPU** |
@@ -689,7 +689,7 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 | M0 骨架/配置 | `pip install -r requirements.txt && python -m cli doctor --config-only` | 退出 0，列出全部配置键为 OK（不打印密钥值） | 缺键/路径不存在 → 非 0 并输出键名 |
 | M0 服务连通性 | `python -m cli doctor` | 输出 VectorStore（VectorDB 或回退 Milvus）/ MongoDB / 混元 LLM / 腾讯云 Embedding / 知识引擎 RunRerank 各项 up/down | 任一 down 时对应项标红、退出非 0（M0 阶段可忽略未部署项） |
 | M1 manifest | `python -m cli check-manifest --manifest manifests/docs.yaml --strict` | 退出 0，打印 `doc_ids=9（SYN-001…SYN-009）, files=12（全部文本型 PDF）, restricted=1` | 任一规则违反 → 退出 1，输出 `doc_id + field + reason` |
-| M1 schema | `python -m cli inspect-index --init` | 退出 0，打印集合字段/索引与 `index_meta.json` 内容（`vector_store=tencent_vectordb`（或回退 `milvus`）, `embedding_model=hunyuan-embedding`, `dim=1024`, `bm25_encoder=tcvdb-text-zh-default`） | 字段不一致 / `INDEX_META_MISMATCH` → 非 0；VectorDB 数组过滤验证失败且未切换回退 → 失败 |
+| M1 schema | `python -m cli inspect-index --init` | 退出 0，打印集合字段/索引与 `index_meta.json` 内容（`vector_store=milvus`（或可选 `tencent_vectordb`）, `embedding_model=kinfra-text-embedding-0.6b`（备选 hunyuan-embedding）, `dim=1024`, `bm25_encoder=tcvdb-text-zh-default`） | 字段不一致 / `INDEX_META_MISMATCH` → 非 0；Milvus 连通失败或数组过滤不生效 → 失败 |
 | M1 语料/PII | `python -m cli scan-pii --path data/raw` | 退出 0，`hits=0`；并打印中文语料统计（共 12 份：全部文本型 PDF；无英文/扫描件） | `hits>0`、数量不足或混入英文/扫描件 PDF → 非 0 |
 | M2-解析（文本型） | `python -m cli ingest --doc SYN-001 --parse-only --force-reparse` | 退出 0；`data/parsed/SYN-001/<ver>/` 下有 `full.md`、`content_list.json`、`meta.json`；打印 `pages, blocks, page_coverage=100%`（本地 PyMuPDF，无网络） | 缺文件/E15/E16 错误码 → 非 0 |
 | M2-解析（无文字层拒绝） | `python -m pytest -q test/ingest -k scanned_pdf`（夹具 `test/fixtures/scanned_cn.pdf`：图片型无文字层 PDF） | 退出码非 0 的解析结果；错误码 `SCANNED_PDF_UNSUPPORTED`，提示“暂不支持 OCR”；不产生 chunk | 未拒绝或产生空 chunk → 失败 |
@@ -717,9 +717,10 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 
 ---
 
-## 10. 与 PRD v0.14 的对应说明
+## 10. 与 PRD v0.15 的对应说明
 
 1. **D4（chunk_id）**：PRD §11.4 已同步为“`chunk_id` 显式确定性 INT64 主键（关闭 auto_id）”，不再存在差异。
 2. **文件 ticket**：PRD §5.4.1 / §11.5 已补充 `POST /files/{doc_id}/ticket`（300s 短期签名 URL）与 `/session` 路由。
-3. **腾讯云托管接口**：本 SPEC v1.5 的 D3、D9–D11、§5.2–§5.4、§8 与 PRD v0.14 的 §3.3、§4.1/§4.2、§5.2.2/§5.2.3、§6.1、§11.6 一一对应；VectorDB 数组 ACL 过滤验证不通过时按 D11 回退 Milvus（`VECTOR_STORE=milvus`），业务语义不变。
+3. **腾讯云托管接口**：本 SPEC v1.6 的 D3、D9–D11、§5.2–§5.4、§8 与 PRD v0.15 的 §3.3、§4.1/§4.2、§5.2.2/§5.2.3、§6.1、§11.6 一一对应；**向量库当前主用 Milvus**（腾讯云 VectorDB 未开放，`VECTOR_STORE=milvus`），VectorDB 适配实现保留、后期可切回，业务语义不变。
+4. **TokenHub 端点**：Embedding 实际使用 TokenHub `kinfra-text-embedding-0.6b`（1024 维）、LLM 使用 TokenHub `hy4-flash`（OpenAI 兼容，`OPENAI_API_BASE=https://tokenhub.tencentmaas.com/v1`）；PRD 中的 `hunyuan-embedding` / 混元模型名仍为同接口备选，无需改代码。
 4. **本期不做 OCR**：文档解析按 D12 使用本地 PyMuPDF 仅支持文本型 PDF；扫描件/无文字层 PDF 拒绝（`SCANNED_PDF_UNSUPPORTED`）；OCR（腾讯云 OCR 多模态文档解析）与 COS 列为后期迭代，待上线时同步 PRD/SPEC 并启用公开 OCR 语料 `PUB-001/002`。

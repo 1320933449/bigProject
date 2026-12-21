@@ -9,7 +9,7 @@ from typing import Set, Optional
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)  # .env 优先于系统已有环境变量
 
 
 @dataclass

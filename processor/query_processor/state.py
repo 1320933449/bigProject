@@ -1,10 +1,26 @@
 """查询工作流状态（QueryGraphState，SPEC §5 表格）。
 
 所有节点接收完整 state、返回“局部更新字典”（LangGraph 会按 key 合并）。
+注意：并行分支（b_node 路 A ∥ c_node 路 B HyDE）会同时写 degraded_flags 与 timings，
+因此这两个 key 用 Annotated 声明合并器（去重保序 / 字典合并），避免 LangGraph 并发写入报错。
 """
 from __future__ import annotations  # 延迟类型解析
 
-from typing import Any, Callable, Optional, TypedDict  # 类型注解
+from typing import Annotated, Any, Callable, Optional, TypedDict  # 类型注解（Annotated 用于声明 reducer）
+
+
+def _merge_flags(left: list, right: list) -> list:  # 并行节点同时写 degraded_flags 时的合并器
+    merged = list(left or [])  # 复制已有标记
+    for flag in (right or []):  # 逐个合并新标记
+        if flag not in merged:  # 去重
+            merged.append(flag)  # 追加
+    return merged  # 返回合并结果
+
+
+def _merge_timings(left: dict, right: dict) -> dict:  # 并行节点同时写 timings 时的合并器
+    merged = dict(left or {})  # 复制已有耗时
+    merged.update(right or {})  # 合并新耗时（节点名不冲突）
+    return merged  # 返回合并结果
 
 
 class QueryGraphState(TypedDict, total=False):  # 查询图状态（total=False 允许局部字段）
@@ -22,7 +38,7 @@ class QueryGraphState(TypedDict, total=False):  # 查询图状态（total=False 
     # ===== 检索（b/c/e/f/h）=====
     route_a_hits: list  # 路 A（原查询）命中列表 list[RetrievalHit]
     route_b_hits: list  # 路 B（HyDE）命中列表
-    degraded_flags: list  # 降级标记（HYDE_DEGRADED / SPARSE_OFF / HYDE_OFF / ...）
+    degraded_flags: Annotated[list, _merge_flags]  # 降级标记（并行节点追加时去重合并）
     rrf_pool: list  # RRF 合并后的候选池（≤20）
     reranked_docs: list  # 重排后保留的片段（≤5，含 rerank_score）
     rerank_degraded: bool  # 重排是否降级
@@ -37,4 +53,4 @@ class QueryGraphState(TypedDict, total=False):  # 查询图状态（total=False 
     error_message: str  # 错误中文说明
     partial_answer: str  # 已输出的部分文本（E10）
     # ===== 观测 =====
-    timings: dict  # 各节点耗时（毫秒）
+    timings: Annotated[dict, _merge_timings]  # 各节点耗时（毫秒，并行节点字典合并）

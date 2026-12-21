@@ -1,7 +1,7 @@
-"""腾讯云向量数据库 VectorDB 实现（默认 VectorStore，D11）。
+"""腾讯云向量数据库 VectorDB 实现（后期可选 VectorStore，D11；PRD v0.15 起当前主用为 MilvusStore）。
 
-依赖 tcvectordb（腾讯云向量数据库 Python SDK，待装）。
-注意：具体 SDK 方法名/参数需在 T1.3 用真实实例按已安装版本校对；本文件按官方“集合 + 混合检索”概念实现。
+依赖 tcvectordb 2.1.1（已安装）；腾讯云 VectorDB 当前未开放，本实现保留供开放后切回（VECTOR_STORE=tencent_vectordb）。
+注意：具体 SDK 方法名/参数需在真实实例上按已安装版本校对；本文件按官方“集合 + 混合检索”概念实现。
 """
 from __future__ import annotations  # 延迟类型解析
 
@@ -11,7 +11,7 @@ from typing import Any, Optional  # 类型注解
 from config.vector_store_config import vector_store_config  # VectorDB 连接配置
 from processor.common.constants import STORE_TENCENT_VECTORDB  # 实现标识
 from processor.common.schemas import Chunk, IndexMeta, RetrievalHit  # 公共数据结构
-from processor.common.vector_store.base import VectorStore, VectorStoreError, hit_from_row  # 基类与转换工具
+from processor.common.vector_store.base import VectorStore, VectorStoreError, chunk_id_of, hit_from_row  # 基类、主键算法与转换工具
 
 
 class TencentVectorDBStore(VectorStore):  # 腾讯云 VectorDB 适配实现
@@ -202,13 +202,6 @@ class TencentVectorDBStore(VectorStore):  # 腾讯云 VectorDB 适配实现
 
     def eq_expr(self, field: str, value: str) -> str:  # VectorDB 风格过滤表达式：field = "value"（单等号）
         return f'{field} = "{_esc(value)}"'  # 字符串转义后拼接
-
-
-def chunk_id_of(chunk: Chunk) -> int:  # 计算 chunk 的确定性 INT64 主键（D4）
-    import hashlib  # 标准库哈希（延迟导入保持顶部简洁）
-    raw = f"{chunk.doc_id}:{chunk.doc_version}:{chunk.index}".encode("utf-8")  # 组成确定性字符串
-    digest = hashlib.blake2b(raw, digest_size=8).digest()  # 取 64 位 blake2b 摘要
-    return int.from_bytes(digest, "big") & ((1 << 63) - 1)  # 取低 63 位得到非负 INT64
 
 
 def _esc(value: str) -> str:  # 过滤表达式字符串转义（避免引号破坏语法）

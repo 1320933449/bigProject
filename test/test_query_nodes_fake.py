@@ -105,3 +105,20 @@ def test_i_node_fallback_streams_and_sets_status():
     assert out["generation_status"] == STATUS_FALLBACK and out["citations"] == []
     assert "未在现行文件中找到确切依据" in out["answer"]
     assert events and events[0][0] == SSE_DELTA
+
+
+def test_parallel_b_c_nodes_merge_flags_and_timings(monkeypatch):  # 并行分支同时写 degraded_flags/timings 不应报错
+    from processor.query_processor.nodes.b_node_search_embedding import NodeSearchEmbedding  # b 节点类
+    from processor.query_processor.nodes.c_node_search_embedding_hyde import NodeSearchEmbeddingHyde  # c 节点类
+    from processor.query_processor.runner import build_initial_state  # 初始状态构造
+    monkeypatch.setattr(a_mod, "understand_query", lambda q, history=None: _qu())  # 跳过真实 LLM 改写
+    monkeypatch.setattr(NodeSearchEmbedding, "process", lambda self, s: {"route_a_hits": [], "degraded_flags": []})  # 路 A 无命中
+    monkeypatch.setattr(NodeSearchEmbeddingHyde, "process", lambda self, s: {"route_b_hits": [], "degraded_flags": ["HYDE_DEGRADED"]})  # 路 B 降级
+    user = UserContext(user_id="u_eng", name="张工", department="设备部", roles=["ENGINEER"])  # 测试用户
+    events = []  # 事件收集
+    init = build_initial_state(user, "贴片机报 E01 报警怎么处理", emit=lambda e, d: events.append((e, d)))  # 初始状态
+    final = KBQueryWorkflow().run(init)  # 跑完整图（a → [b ∥ c] → e → f → h → i）
+    assert "HYDE_DEGRADED" in (final.get("degraded_flags") or [])  # 降级标记合并成功
+    assert "b_node_search_embedding" in (final.get("timings") or {})  # 路 A 耗时保留
+    assert "c_node_search_embedding_hyde" in (final.get("timings") or {})  # 路 B 耗时保留
+    assert final.get("generation_status") == STATUS_FALLBACK  # 无候选 → 兜底

@@ -1,18 +1,39 @@
 # 腾讯云部署说明（deploy/README.md）
 
-> 对应 PRD v0.14 / SPEC v1.5：外部能力全部走腾讯云托管接口（混元 LLM、腾讯云 Embedding API、知识引擎 RunRerank、腾讯云向量数据库 VectorDB）；文档解析为本地 PyMuPDF（文本型 PDF，无 OCR）；本期无 COS、无 GPU。
+> 对应 PRD v0.15 / SPEC v1.6：外部能力走腾讯云（混元/TokenHub OpenAI 兼容端点、Embedding API、知识引擎 RunRerank）；向量库因腾讯云 VectorDB 当前未开放，使用**腾讯云 CVM 自建 Milvus 3.0.x**（`VECTOR_STORE=milvus`，编排见 `deploy/milvus-compose.yml`）；文档解析为本地 PyMuPDF（文本型 PDF，无 OCR）；本期无 COS、无 GPU。
 
 ## 1. 腾讯云资源准备（控制台开通）
 
 | 服务 | 用途 | 需要记录到 `.env` 的信息 |
 |---|---|---|
-| 腾讯云混元（OpenAI 兼容端点） | 生成 / 查询改写 / HyDE / 评测裁判 | `OPENAI_API_BASE`、`OPENAI_API_KEY`、`LLM_DEFAULT_MODEL` |
-| 腾讯云 Embedding API（OpenAI 兼容 `/v1/embeddings`） | 稠密向量（`hunyuan-embedding`，1024 维） | `EMBEDDING_API_BASE`、`EMBEDDING_API_KEY`（可复用混元 Key）、`EMBEDDING_MODEL`、`EMBEDDING_DIM=1024` |
-| 知识引擎原子能力 `RunRerank`（地域 ap-guangzhou / ap-beijing） | 重排（原始分） | `TENCENTCLOUD_SECRET_ID`、`TENCENTCLOUD_SECRET_KEY`、`TENCENTCLOUD_REGION` / `RERANK_REGION` |
-| 腾讯云向量数据库 VectorDB（托管实例） | 稠密 + 稀疏混合检索、ACL 过滤 | `VECTORDB_URL`、`VECTORDB_USERNAME`、`VECTORDB_KEY`、`VECTORDB_DATABASE`、`VECTORDB_COLLECTION=kb_chunks_v2` |
+| 腾讯云混元 / TokenHub（OpenAI 兼容端点） | 生成 / 查询改写 / HyDE / 评测裁判 | `OPENAI_API_BASE`、`OPENAI_API_KEY`、`LLM_DEFAULT_MODEL` |
+| 腾讯云 Embedding API（OpenAI 兼容 `/v1/embeddings`） | 稠密向量（1024 维；TokenHub 备选 `kinfra-text-embedding-0.6b`） | `EMBEDDING_API_BASE`、`EMBEDDING_API_KEY`（可复用混元 Key）、`EMBEDDING_MODEL`、`EMBEDDING_DIM=1024` |
+| 知识引擎原子能力 `RunRerank`（地域 ap-guangzhou / ap-beijing） | 重排（原始分） | `TENCENTCLOUD_SECRET_ID`、`TENCENTCLOUD_SECRET_KEY`、`TENCENTCLOUD_REGION` / `RERANK_REGION`（需开通并领取/购买资源包） |
+| **Milvus 3.0.x（腾讯云 CVM 自建，当前主用）** | 稠密 + 稀疏混合检索、ACL 过滤 | `VECTOR_STORE=milvus`、`MILVUS_URL=http://<CVM 地址>:19530`、`CHUNKS_COLLECTION=kb_chunks_v2`（编排：`deploy/milvus-compose.yml`） |
 | 腾讯云数据库 MongoDB（可选） | 会话与多轮历史（或使用 compose 内 mongo 容器） | `MONGO_URL`、`MONGO_DB_NAME` |
 
-> 回退方案（D11）：若 `T1.3` 在真实 VectorDB 上验证“数组 ACL/型号过滤 + hybrid_search”不通过，则设置 `VECTOR_STORE=milvus`，并在编排中追加 Milvus 3.0.x standalone（etcd + 内置 MinIO）容器（本期 MilvusStore 实现暂缓，启用前需补齐 `processor/common/vector_store/milvus_store.py`）。
+> 向量库决策（D11，PRD v0.15）：腾讯云 VectorDB 当前未开放，默认改为 **Milvus（`VECTOR_STORE=milvus`）**；`TencentVectorDBStore` 实现保留，后期 VectorDB 开放后改回 `VECTOR_STORE=tencent_vectordb` 并重新入库即可（`index_meta.json` 记录 `vector_store`，切换需重建索引）。
+
+### 1.1 在腾讯云 CVM 上启动 Milvus（一次性）
+
+1. 购买一台腾讯云 **CPU** CVM（Ubuntu 22.04/24.04，建议 **2 vCPU / 8 GB** 起步；无需 GPU），安全组放行 22；**19530 端口只放行你的出口 IP**（或不开公网，改用 SSH 隧道 `ssh -L 19530:127.0.0.1:19530 ubuntu@<CVM>`，本机 `MILVUS_URL=http://127.0.0.1:19530`）。
+2. 安装 Docker 与 Docker Compose v2（如未预装）：
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   sudo usermod -aG docker $USER && newgrp docker
+   ```
+3. 把仓库传到 CVM（或只传 `deploy/milvus-compose.yml`），启动 Milvus：
+   ```bash
+   docker compose -f deploy/milvus-compose.yml up -d
+   docker compose -f deploy/milvus-compose.yml ps   # 三个容器 healthy 即可
+   ```
+4. 本机 `.env` 填 `VECTOR_STORE=milvus`、`MILVUS_URL=http://<CVM 公网 IP>:19530`（或隧道地址），然后验证：
+   ```bash
+   python -m cli doctor          # vector_store.ping 应为 up
+   python -m cli inspect-index --init
+   python -m cli ingest --all
+   ```
+5. 备注：镜像 `milvusdb/milvus:v3.0.0` 需与 `pymilvus 3.0.4` 匹配，如拉取失败或版本不一致，换成 Milvus 官方发布的 3.0.x tag；数据卷在 `deploy/volumes/`（已 `.gitignore`）。
 
 ## 2. 部署步骤
 

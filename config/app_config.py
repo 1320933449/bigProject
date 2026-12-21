@@ -7,7 +7,7 @@ from dataclasses import dataclass  # 数据类装饰器
 
 from dotenv import load_dotenv  # 加载 .env 文件
 
-load_dotenv()  # 启动时把 .env 中的键值对加载进进程环境变量
+load_dotenv(override=True)  # 启动时加载 .env；override=True 使 .env 优先于系统已有环境变量
 
 
 def _env_str(name: str, default: str) -> str:  # 读取字符串配置的小工具

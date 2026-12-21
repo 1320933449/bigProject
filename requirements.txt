@@ -4,8 +4,6 @@
 #            文档解析为本地 PyMuPDF（仅文本型 PDF，无 OCR）；OCR 与 COS 本期不做（后期迭代）
 # 待装项（对应里程碑补装后回写锁定，见 SPEC §8.1）：
 #   - tencentcloud-sdk-python（-lkeap）  M4 知识引擎 RunRerank
-#   - tcvectordb                        M1 腾讯云向量数据库 VectorDB SDK（默认向量库）
-#   - tcvdb-text                        M2 腾讯云官方 BM25 稀疏向量工具包
 #   - passlib[bcrypt]（或 bcrypt）      M3 密码加盐哈希
 #   - ragas                             M6 评测四指标
 
@@ -27,8 +25,12 @@ pymongo==4.20.2
 PyYAML==6.0.4
 python-dotenv==1.2.4
 PyJWT==2.15.1
-# 仅回退实现 VECTOR_STORE=milvus 时使用；默认腾讯云 VectorDB 使用待装的 tcvectordb
+# 仅回退实现 VECTOR_STORE=milvus 时使用；默认腾讯云 VectorDB 使用已锁定的 tcvectordb
 pymilvus==3.0.4
+# 腾讯云向量数据库 VectorDB Python SDK（默认向量库；依赖 grpcio / cos-python-sdk-v5 等由 pip 自动安装，业务代码不直接 import）
+tcvectordb==2.1.1
+# 腾讯云官方 BM25 稀疏向量工具包（本地计算，无需 API Key；自动安装依赖 jieba / mmh3 / tqdm）
+tcvdb-text==1.1.2
 
 # 本地文本型 PDF 解析（PyMuPDF，无 OCR）+ HTTP 调用
 pymupdf==2.3

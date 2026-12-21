@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)  # .env 优先于系统已有环境变量（避免旧 OPENAI_API_KEY 遮蔽项目配置）
 
 
 @dataclass

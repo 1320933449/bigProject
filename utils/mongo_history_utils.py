@@ -15,7 +15,7 @@ from bson import ObjectId
 from dotenv import load_dotenv
 
 # 加载.env文件中的环境变量，使os.getenv能读取到配置
-load_dotenv()
+load_dotenv(override=True)  # .env 优先于系统已有环境变量
 
 
 class HistoryMongoTool:

@@ -1,0 +1,73 @@
+# ============================================================
+# Milvus standalone 编排（deploy/milvus-compose.yml）
+# 用途：在腾讯云 CVM（Linux，CPU 即可）上用 Docker Compose 启动当前主用向量库 Milvus 3.0.x；
+#       包含 etcd（元数据）与 MinIO（Milvus 内部对象存储）两个依赖容器——这是 Milvus 自身的存储后端，
+#       不是应用侧的 COS/MinIO，业务代码只通过 MILVUS_URL 访问 Milvus。
+# 启动：docker compose -f deploy/milvus-compose.yml up -d
+# 查看：docker compose -f deploy/milvus-compose.yml ps
+# 端口：19530（Milvus 服务端口，安全组只放行你的出口 IP，或不要公网开放、改用 SSH 隧道）；
+#       9091（健康检查/指标，仅绑定 127.0.0.1）
+# 数据：deploy/volumes/{etcd,minio,milvus}（本地目录，已加入 .gitignore，不提交）
+# 镜像 tag 如与你的 pymilvus 3.0.4 不匹配，请换成 Milvus 官方发布的 3.0.x 对应 tag。
+# ============================================================
+services:
+  etcd:
+    container_name: kb-milvus-etcd
+    image: quay.io/coreos/etcd:v3.5.18
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - ./volumes/etcd:/etcd
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
+  minio:
+    container_name: kb-milvus-minio
+    image: minio/minio:RELEASE.2024-05-28T17-19-04Z
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - ./volumes/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
+  milvus:
+    container_name: kb-milvus-standalone
+    image: milvusdb/milvus:v3.0.0
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+    volumes:
+      - ./volumes/milvus:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    ports:
+      - "19530:19530"
+      - "127.0.0.1:9091:9091"
+    depends_on:
+      etcd:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    restart: unless-stopped

@@ -19,7 +19,7 @@ def _esc(value: str) -> str:  # 过滤表达式字符串转义
 
 
 def build_filter_expr(user: UserContext, models: list[str] | None = None, store_kind: str | None = None) -> str:  # 构造过滤表达式字符串
-    kind = (store_kind or vector_store_config.store or "tencent_vectordb").strip().lower()  # 实现类型（默认取配置，兜底 VectorDB）
+    kind = (store_kind or vector_store_config.store or "milvus").strip().lower()  # 实现类型（默认取配置，兜底 Milvus）
     if kind not in (STORE_MILVUS, STORE_TENCENT_VECTORDB):  # 未知识别
         from processor.common.error_codes import KBError, RETRIEVAL_UNAVAILABLE  # 延迟导入
         raise KBError(RETRIEVAL_UNAVAILABLE, f"未知的向量库类型：{kind}")  # 明确报错

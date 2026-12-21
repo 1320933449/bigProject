@@ -7,7 +7,7 @@ from dataclasses import dataclass  # 数据类
 
 from dotenv import load_dotenv  # 加载 .env
 
-load_dotenv()  # 启动时加载环境变量
+load_dotenv(override=True)  # 启动时加载 .env；override=True 使 .env 优先于系统已有环境变量
 
 
 def _parse_ttl_seconds(raw: str, default_seconds: int) -> int:  # 解析 “8h / 30m / 300s / 300” 形式的有效期

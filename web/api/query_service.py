@@ -39,7 +39,7 @@ from web.api.auth import (  # 鉴权依赖
     bearer_from_header, get_current_user, http_error, require_session_owner, user_from_token,
 )
 
-dotenv.load_dotenv()  # 加载 .env
+dotenv.load_dotenv(override=True)  # 加载 .env；override=True 使 .env 优先于系统已有环境变量
 
 app = FastAPI(title="半导体封测企业内部知识库 RAG 问答助手", description="检索服务 API（端口 8001）")  # 应用实例
 

@@ -6,7 +6,7 @@
 - 文档目标：统一产品范围、业务流程、功能模块、页面职责、业务规则和验收标准，作为产品、设计、研发、测试及编码助手（Vibe Coding）的协同依据。
 - 项目形态：单页 Web 问答应用（FastAPI + SSE + 静态页 `chat.html`）+ 离线 CLI 知识入库工具 + 离线评测脚本；以 `C:\rags` 学习项目（knowledge_base_1015）为基础骨架迭代。
 - 项目性质与行业：学习项目，按真实产品标准约束；行业为半导体封测（OSAT）；语料只用公开 + 合成脱敏文档。
-- 版本：v0.14（2026-12-21，本期移除 OCR/扫描件与 COS）：文档解析改为本地 PyMuPDF，仅支持文本型 PDF（有文字层）；扫描件/无文字层 PDF 拒绝并提示“暂不支持 OCR”；OCR（腾讯云 OCR 多模态文档解析）与 COS 列为后期迭代。其余沿用 v0.13 的腾讯云托管接口（混元 LLM、腾讯云 Embedding API、tcvdb-text BM25、知识引擎 RunRerank、腾讯云 VectorDB）。
+- 版本：v0.15（2026-12-21，向量库切换为 Milvus）：腾讯云向量数据库 VectorDB 当前未开放，向量库按原回退方案改为**腾讯云 CVM 自建 Milvus 3.0.x**（`VECTOR_STORE=milvus`，集合 `kb_chunks_v2`，schema 与过滤语义不变，`deploy/milvus-compose.yml`）；`TencentVectorDBStore` 实现保留，待 VectorDB 开放后可切回 `tencent_vectordb`（需重建索引）。嵌入/LLM 实际使用腾讯云 TokenHub OpenAI 兼容端点（`kinfra-text-embedding-0.6b` 1024 维 + 混元 `hy4-flash`）。其余沿用 v0.14（本地 PyMuPDF 文本型 PDF、无 OCR/无 COS；tcvdb-text BM25、知识引擎 RunRerank）。正文凡写“默认腾讯云 VectorDB / 回退 Milvus”处，自本版起统一按“当前使用 Milvus / VectorDB 后期可选”理解。
 - 版本范围：本版本聚焦文本型 PDF 解析与入库（无 OCR）、多策略切片与版本元数据、多路召回与 HyDE、知识引擎 RunRerank 重排、引用式流式生成、无依据兜底、单页对话、多轮对话、权限与部门隔离、RAGAS 评测、腾讯云部署。
 - 不包含范围：与企业 SSO/LDAP 集成、段落级/字段级权限、员工个人薪资明细等个人信息入库、Web 导入页与 HTTP 上传接口、父子块切片、跨文档新旧正文对比、Excel 表格文件解析、**OCR 与扫描件/纯图片 PDF 解析（后期迭代）**、**腾讯云 COS 对象存储（本期不使用）**、图片/图纸/曲线的视觉问答、Web 联网搜索、自动版本识别与文档自动同步、模型训练与微调、反馈/工单/统计后台、应用侧独立 MinIO、私有化/本地机房部署、高并发优化。
 - 图片说明：文档中需补图的位置统一采用 `【此处需要一张xxx 的xxx图，用于表达xxxx】` 格式，便于后续补图或使用 AI 生成。
@@ -689,13 +689,13 @@
 - 项目性质：学习项目，按真实产品标准约束，语料只用公开 + 合成脱敏文档。
 - 用户口径：封测企业内部人员自用——一线员工（操作员 / 技术员 / 设备维护）、职能部门员工、部门管理人员；不面向外部客户或设备厂商售后工程师。
 - 基础骨架：以 `C:\rags`（knowledge_base_1015）为基础迭代，保留其分层、双工作流、SSE、MongoDB 历史；骨架的 BGE-M3 / Milvus / MinerU / DashScope 代码停用并由腾讯云接口替代。
-- 技术栈（外部能力全腾讯云托管接口 + 本地文本型 PDF 解析）：Python + LangChain / LangGraph + 本地 PyMuPDF（文本型 PDF，无 OCR）+ 腾讯云 Embedding API（1024 维）+ BM25（`tcvdb-text`）+ 腾讯云向量数据库 VectorDB（数组 ACL 过滤验证不通过时回退腾讯云 CVM 自建 Milvus 3.0.x）+ HyDE + 腾讯云知识引擎原子能力 `RunRerank` + 混元 LLM（OpenAI 兼容端点）+ RAGAS；全部部署在腾讯云，LLM/Embedding/Rerank 全部走腾讯云 API，**不再租用 GPU**。
+- 技术栈（外部能力全腾讯云托管接口 + 本地文本型 PDF 解析）：Python + LangChain / LangGraph + 本地 PyMuPDF（文本型 PDF，无 OCR）+ 腾讯云 Embedding API（TokenHub `kinfra-text-embedding-0.6b` 1024 维，备选混元 `hunyuan-embedding`）+ BM25（`tcvdb-text`）+ 向量库 **Milvus 3.0.x（腾讯云 CVM 自建，`VECTOR_STORE=milvus`；腾讯云 VectorDB 当前未开放，保留实现待后期可选）** + HyDE + 腾讯云知识引擎原子能力 `RunRerank` + 混元 LLM（TokenHub OpenAI 兼容端点 `hy4-flash`）+ RAGAS；全部部署在腾讯云，LLM/Embedding/Rerank 全部走腾讯云 API，**不再租用 GPU**。
 - 权限作为重点列入 MVP：登录 + 文档级 ACL + 检索前过滤 + 越权测试；员工个人薪资明细永不入库。
 - 多轮记忆：按骨架现有代码实现（MongoDB 历史 + 指代改写），启用历史。
 - 引用：答案必须引用来源 `[文档名 版本 · 第X页]`；答错后果严重 → 无依据不下结论、给方向兜底。
 - 版本：新版本完全替代旧版本，仅检索现行版；旧版正文不入索引，被问旧版时只按现行版回答并说明旧版已作废。
 - 延迟：放宽为首字 ≤ 5s、完整 ≤ 15s（p90，云上实测），HyDE 并行 + 降级。
-- 算力：腾讯云 **CPU** 云服务器承载应用容器（不再租用 GPU）；向量库用腾讯云 VectorDB 托管实例。
+- 算力：腾讯云 **CPU** 云服务器承载应用容器（不再租用 GPU）；向量库当前使用腾讯云 CVM 自建 Milvus 3.0.x（腾讯云 VectorDB 未开放，留作后期可选）。
 - 文档解析：本地 PyMuPDF，仅支持文本型 PDF（有文字层）；扫描件拒绝并提示“暂不支持 OCR”；**OCR 与 COS 本期不做，后期迭代再上**；不再使用 MinerU。
 - Rerank：知识引擎 `RunRerank` 返回原始分（可为负），阈值以原始分标定；Query+Docs 总长 ≤ 2000 字符，候选文本截断后送打分。
 - 骨架“商品名短路”逻辑：改为可选设备型号过滤，未识别型号不短路，全库检索现行版。
@@ -853,6 +853,7 @@
 
 ## 13. 附录 C：修订记录
 
+- **v0.15（2026-12-21，向量库切换为 Milvus）**：腾讯云向量数据库 VectorDB 当前未开放，向量库由“默认 VectorDB、回退 Milvus”改为**当前主用腾讯云 CVM 自建 Milvus 3.0.x**（`VECTOR_STORE=milvus`，`deploy/milvus-compose.yml` 一键启动 etcd + 内置 MinIO + Milvus standalone，新写 `MilvusStore` 适配实现；显式主键、稠密 1024 COSINE + 稀疏 BM25 IP 混合检索、`ARRAY_CONTAINS` 数组 ACL/型号过滤、`WeightedRanker(norm_score=True)` 0.8/0.2）；`TencentVectorDBStore` 保留，VectorDB 开放后可切回并重建索引；正文涉及“默认 VectorDB / 回退 Milvus”的表述统一按本口径理解。同步工程落地：TokenHub OpenAI 兼容端点（Embedding `kinfra-text-embedding-0.6b` 1024 维、LLM `hy4-flash`）、`load_dotenv(override=True)`、Milvus 配置与 `MILVUS_URL` 写入 `.env.example`；同步 SPEC v1.6、CLAUDE.md。
 - **v0.14（2026-12-21，本期移除 OCR/扫描件与 COS）**：文档解析由“腾讯云 OCR 多模态文档解析 + COS 预签名”改为**本地 PyMuPDF 仅解析文本型 PDF（有文字层）**；扫描件/无文字层 PDF 拒绝并提示“暂不支持 OCR”（`SCANNED_PDF_UNSUPPORTED`）；**OCR（腾讯云 OCR 多模态文档解析）与 COS 列为后期迭代**。语料改为合成 12 份全部文本型 PDF（9 个 doc_id，`SYN-001…SYN-009`），公开 2 份 OCR 文档（`PUB-001/002`）本批暂不使用；7.1 验收改为“≥12 份中文文本型 PDF”并删除 OCR 命中率指标；测试集类别由 7 类改为 6 类各 ≥10 题（去掉扫描件/OCR 类）；同步 SPEC v1.5、CLAUDE.md、requirements.txt、.env.example。其余腾讯云托管接口（混元 LLM / Embedding API / tcvdb-text BM25 / 知识引擎 RunRerank / 腾讯云 VectorDB）与权限、引用、兜底、版本、评测保持不变。
 - **v0.13（2026-12-21，全量切换腾讯云托管接口）**：所有技术选型接口改用腾讯云托管服务——Embedding 由本地 BGE-M3 改为腾讯云 Embedding API（OpenAI 兼容 `/v1/embeddings`，`hunyuan-embedding` 1024 维；备选 TokenHub `kinfra-text-embedding-0.6b`；旧 `GetEmbedding` 已预下线）；稀疏检索由 BGE-M3 sparse 改为 BM25（`tcvdb-text`）；向量库由自建 Milvus 改为腾讯云向量数据库 VectorDB（T1.3 验证数组 ACL/型号过滤不通过则按 `VECTOR_STORE=milvus` 回退自建 Milvus 3.0.x）；Rerank 由自建 BGE-Rerank 改为知识引擎原子能力 `RunRerank`（原始分，可负；Query+Docs ≤ 2000 字符截断；不再 sigmoid）；文档解析由 MinerU 改为腾讯云 OCR 多模态文档解析（原始 PDF 经 COS 预签名 URL；≤300 页，`PUB-001` 截取 ≤300 页）；RAGAS 裁判 Embedding 改腾讯云 Embedding API；不再租用 GPU；同步 `chunk_id` 显式主键、`POST /session`、`POST /files/{doc_id}/ticket` 到正文。依赖、任务、验收与部署相应更新（SPEC v1.4）。
 - **v0.12（2026-12-21，流式回退口径补充）**：明确 `FINAL` 为最终权威输出：引用校验失败（E11）时已发出的 `DELTA` 不撤回，服务端下发 `FINAL(status=fallback, answer=兜底文案, citations=[])`，前端用 `FINAL.answer` 覆盖已渲染的流式文本（同步 SPEC §4.2 与 §5.5）。解决“流式已输出、事后才发现无有效引用”的冲突。

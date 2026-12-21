@@ -1,6 +1,6 @@
 """向量存储工厂（vector_store 包）。
 
-按配置 VECTOR_STORE 返回单例实现：默认 TencentVectorDBStore；milvus 为回退实现（本期暂缓）。
+按配置 VECTOR_STORE 返回单例实现：当前默认 MilvusStore（腾讯云 CVM 自建 Milvus）；TencentVectorDBStore 后期可选。
 """
 from __future__ import annotations  # 延迟类型解析
 
@@ -16,12 +16,12 @@ def get_vector_store() -> VectorStore:  # 获取当前配置对应的向量库�
     if _store is not None:  # 已创建过则直接复用
         return _store  # 返回单例
     kind = vector_store_config.store  # 读取配置的实现类型
-    if kind == STORE_TENCENT_VECTORDB:  # 默认：腾讯云 VectorDB
+    if kind == STORE_TENCENT_VECTORDB:  # 腾讯云 VectorDB（后期可选）
         from processor.common.vector_store.tencent_vectordb_store import TencentVectorDBStore  # 延迟导入（避免未装 SDK 时影响其他模块）
-        _store = TencentVectorDBStore()  # 构造默认实现
-    elif kind == STORE_MILVUS:  # 回退：自建 Milvus
-        from processor.common.vector_store.milvus_store import MilvusStore  # 延迟导入回退实现
-        _store = MilvusStore()  # 构造回退实现
+        _store = TencentVectorDBStore()  # 构造 VectorDB 实现
+    elif kind == STORE_MILVUS:  # 当前默认：自建 Milvus
+        from processor.common.vector_store.milvus_store import MilvusStore  # 延迟导入 Milvus 实现
+        _store = MilvusStore()  # 构造 Milvus 实现
     else:  # 未知配置值
         raise VectorStoreError("INDEX_META_MISMATCH", f"未知的 VECTOR_STORE 配置：{kind}")  # 明确报错
     return _store  # 返回新创建的实例
