@@ -80,7 +80,7 @@ class AppConfig:  # 全局运行参数容器（字段默认值即 PRD/SPEC 默�
     rerank_cliff_enabled: bool = False  # 骨架断崖截断（本期默认停用）
     # ===== 超时与长度 =====
     rewrite_timeout: float = 1.5  # 查询改写 LLM 超时（秒）
-    hyde_timeout: float = 1.8  # HyDE 生成 LLM 超时（秒）
+    hyde_timeout: float = 4.0  # HyDE 生成 LLM 超时（秒；实测 hy4-flash 关思考后约 1.8-2.8s）
     rerank_timeout: float = 1.5  # RunRerank 调用超时（秒）
     llm_first_token_timeout: float = 10.0  # 生成 LLM 连接/首包超时（秒）
     embedding_timeout: float = 10.0  # 腾讯云 Embedding API 超时（秒）
@@ -118,7 +118,7 @@ def _load_from_env() -> AppConfig:  # 从环境变量构造 AppConfig
         rerank_score_threshold=_env_float("RERANK_SCORE_THRESHOLD", None),  # 重排阈值（可空）
         rerank_cliff_enabled=_env_bool("RERANK_CLIFF_ENABLED", False),  # 断崖截断开关
         rewrite_timeout=_env_float("REWRITE_TIMEOUT", 1.5),  # 改写超时
-        hyde_timeout=_env_float("HYDE_TIMEOUT", 1.8),  # HyDE 超时
+        hyde_timeout=_env_float("HYDE_TIMEOUT", 4.0),  # HyDE 超时（默认 4s）
         rerank_timeout=_env_float("RERANK_TIMEOUT", 1.5),  # 重排超时
         llm_first_token_timeout=_env_float("LLM_FIRST_TOKEN_TIMEOUT", 10.0),  # 生成首包超时
         embedding_timeout=_env_float("EMBEDDING_TIMEOUT", 10.0),  # Embedding 超时

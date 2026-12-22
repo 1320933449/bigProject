@@ -20,7 +20,7 @@ from processor.common.schemas import RefDoc, Turn  # 数据结构
 from processor.import_processor.validators.manifest_validator import docs_index  # manifest 现行文档索引（兜底用）
 from processor.query_processor.base import NodeBase, emit_delta  # 节点基类与 DELTA 输出
 from processor.query_processor.citation import _page_text, verify_citations  # 引用校验
-from processor.query_processor.fallback import build_fallback  # E11 整段替换为兜底
+from processor.query_processor.fallback import NOTICE, build_fallback  # E11 整段替换为兜底
 from processor.query_processor.prompt.answer_prompt import ANSWER_PROMPT  # 回答提示词
 from utils.llm_utils import get_llm_client  # LLM 客户端
 
@@ -91,7 +91,8 @@ class NodeAnswerOutput(NodeBase):  # g_node 节点
 
         # ===== 生成后引用校验（E11）=====
         check = verify_citations(full_text, refs)  # 解析并校验引用
-        if not check["citations"]:  # 没有任何有效引用：整段替换为兜底（可回答题）
+        if (not check["citations"]) or (NOTICE in full_text):  # 没有有效引用，或模型自述“未找到确切依据” → 统一走兜底
+            # 说明：模型声明无依据时即使带了引用也不作为回答（避免“无依据回答”被当成已作答）
             fb = build_fallback(  # 构造兜底输出（最终权威文本由服务层随 FINAL 下发）
                 "no_evidence", qu, state.get("rrf_pool") or [], _safe_docs_index(), question=state.get("question", ""),  # 参数
             )

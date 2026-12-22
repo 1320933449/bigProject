@@ -77,7 +77,11 @@ def build_fallback(  # 构造兜底输出
             kw.append(sec)  # 收集
         if len(kw) >= 3:  # 最多 3 个
             break  # 结束
+    pool_doc_ids = {h.doc_id for h in pool}  # 候选池中出现的（当前用户可访问的）文档 ID
+    hidden_titles = [m.title for did, m in meta_map.items() if did not in pool_doc_ids and getattr(m, "title", "")]  # 不可访问文档的标题（禁止在兜底文本中出现）
     for token in _question_keywords(question):  # 补充问题关键词
+        if any(t in token or token in t for t in hidden_titles):  # 问题词包含不可访问文档标题时跳过（防止回声泄露受限标题）
+            continue  # 跳过
         if token not in kw and len(kw) < 4:  # 去重且不超上限
             kw.append(token)  # 收集
     if kw:  # 有关键词时

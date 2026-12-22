@@ -97,6 +97,16 @@ def test_g_node_without_valid_citation_replaced_by_fallback(monkeypatch):
     assert "未在现行文件中找到确切依据" in out["answer"]  # E11：整段替换为兜底（FINAL 为权威）
 
 
+def test_g_node_notice_in_text_replaced_by_fallback(monkeypatch):  # 模型自述“未找到确切依据”时即使带引用也按兜底处理
+    events = []
+    monkeypatch.setattr(g_mod, "get_llm_client", lambda **kw: _FakeLLM(["未在现行文件中找到确切依据。参考资料没有相关步骤。[贴片机作业标准 2.0 · 第2页]"]))
+    state = {"reranked_docs": [_hit()], "qu": _qu(), "history": [], "question": "贴片机每周保养什么",
+             "rrf_pool": [_hit()], "emit": lambda e, d: events.append((e, d)), "run_id": "r1"}
+    out = NodeAnswerOutput()(state)
+    assert out["generation_status"] == STATUS_FALLBACK and out["citations"] == []  # 不作为已回答
+    assert "未在现行文件中找到确切依据" in out["answer"]
+
+
 def test_i_node_fallback_streams_and_sets_status():
     events = []
     state = {"gate_reason": "no_evidence", "qu": _qu(), "rrf_pool": [_hit()], "question": "贴片机报 E01 报警怎么处理",

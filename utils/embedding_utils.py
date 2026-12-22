@@ -81,9 +81,9 @@ def _normalize_sparse(raw: Any) -> list[dict[int, float]]:  # 把 tcvdb-text 返
     result: list[dict[int, float]] = []  # 结果列表
     for item in raw:  # 逐个文本的结果
         if isinstance(item, dict):  # 已经是 {tokenId: weight}
-            result.append({int(k): float(v) for k, v in item.items()})  # 键转 int、值转 float
+            result.append({int(k): float(v) for k, v in item.items() if int(k) >= 0 and float(v) > 0})  # 键转 int、值转 float；过滤非正权重（Milvus 稀疏向量不接受负数）
         elif isinstance(item, (list, tuple)):  # 可能是 [(tokenId, weight), ...]
-            result.append({int(k): float(v) for k, v in item})  # 转成字典
+            result.append({int(k): float(v) for k, v in item if int(k) >= 0 and float(v) > 0})  # 转成字典并过滤非正权重
         else:  # 未知结构
             raise EmbeddingUnavailable(f"BM25 返回结构无法识别：{type(item)}")  # 报错
     return result  # 返回统一结构

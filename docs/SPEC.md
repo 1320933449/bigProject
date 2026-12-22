@@ -2,13 +2,13 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | v1.6（2026-12-21，向量库切换为 Milvus：腾讯云 VectorDB 未开放，当前主用腾讯云 CVM 自建 Milvus 3.0.x，`VECTOR_STORE=milvus`；VectorDB 实现保留后期可选） |
-| 依据 | [docs/PRD.md](PRD.md) v0.15（需求与验收门槛以 PRD 为准；语料仅中文文本型 PDF） |
+| 版本 | v1.7（2026-12-21，LLM 关闭思考链与 HyDE 调优：`LLM_REASONING_EFFORT=none`，`HYDE_TIMEOUT=4.0s`；向量库为腾讯云 CVM 自建 Milvus，VectorDB 后期可选） |
+| 依据 | [docs/PRD.md](PRD.md) v0.16（需求与验收门槛以 PRD 为准；语料仅中文文本型 PDF） |
 | 代码基底 | `C:\rags`（knowledge_base_1015）：LangGraph 双工作流 + FastAPI + SSE + Milvus + BGE-M3 + HyDE + RRF + Rerank + MongoDB 历史（骨架为旧技术栈，按 D3、D9–D12 改造为腾讯云托管接口） |
 | 读者 | 用 Vibe Coding 实现本项目的开发者 / 编码助手、测试人员 |
 | 范围 | 只定义目录结构、模块接口、数据流、任务拆解与里程碑、依赖、最小验证命令；**不含实现代码** |
 
-> 约定：`F1–F12` 为 PRD 功能编号，`E1–E19` 为 PRD §4.3 异常编号，`T<x>.<y>` 为本 SPEC 任务编号。凡引用“PRD §x”均指 `docs/PRD.md` v0.15 对应章节。
+> 约定：`F1–F12` 为 PRD 功能编号，`E1–E19` 为 PRD §4.3 异常编号，`T<x>.<y>` 为本 SPEC 任务编号。凡引用“PRD §x”均指 `docs/PRD.md` v0.16 对应章节。
 
 ---
 
@@ -313,7 +313,7 @@ project2/
 |---|---|
 | 入口 | `build_filter_expr(user, models: list[str], store_kind: str) -> str`；`retrieve(qu: QueryUnderstanding, user: UserContext, cfg) -> RetrievalResult`；`rerank(query: str, pool: list[RetrievalHit], cfg) -> RerankResult` |
 | 过滤表达式 | **语义**：`status = "active"` AND（`acl_roles` 包含 `ALL` OR 当前用户任一角色 OR `acl_departments` 包含当前用户部门）AND（可选：`equipment_model` 包含任一命中型号）；权限条件与型号条件各自 OR 展开，字符串值做转义。**语法由 `store_kind` 决定**：默认 `tencent_vectordb` 用 VectorDB 过滤表达式语法；回退 `milvus` 用 `status == "active" and (ARRAY_CONTAINS(acl_roles, "ALL") or ...)`。T1.3 必须先验证 VectorDB 的数组包含过滤与“先过滤后召回”；不通过则按 D11 切 `VECTOR_STORE=milvus`，不得用“检索后再过滤” |
-| 单路检索 | 路 A：`embed_query(rewritten_query)` 取稠密 1024 + `BM25Encoder.encode_queries(rewritten_query)` 取稀疏；路 B（若 `ENABLE_HYDE`）：LLM 生成假设性文档（`HYDE_TIMEOUT=1.8s`）→ 对 `rewritten_query + "\n" + hyde_doc` 做同样 Embedding + BM25；每路经 `VectorStore.hybrid_search(dense, sparse, filter_expr, top_k_dense=20, top_k_sparse=20, rerank=WeightedRerank(['vector','sparse_vector'], HYBRID_WEIGHTS))`（默认 0.8/0.2；可用 `RerankRrf(rrf_k=60)` 替代）；`ENABLE_SPARSE=false` 时该路改用纯稠密检索 top_k=20 |
+| 单路检索 | 路 A：`embed_query(rewritten_query)` 取稠密 1024 + `BM25Encoder.encode_queries(rewritten_query)` 取稀疏；路 B（若 `ENABLE_HYDE`）：LLM 生成假设性文档（`HYDE_TIMEOUT=4.0s`）→ 对 `rewritten_query + "\n" + hyde_doc` 做同样 Embedding + BM25；每路经 `VectorStore.hybrid_search(dense, sparse, filter_expr, top_k_dense=20, top_k_sparse=20, rerank=WeightedRerank(['vector','sparse_vector'], HYBRID_WEIGHTS))`（默认 0.8/0.2；可用 `RerankRrf(rrf_k=60)` 替代）；`ENABLE_SPARSE=false` 时该路改用纯稠密检索 top_k=20 |
 | 融合 | 路 A、路 B 结果（统一为 `RetrievalHit`）→ RRF（`k=60`，rank 从 1 起算，两路等权）→ 去重 → 取 20 条 `rrf_pool` |
 | 输出 `RetrievalHit` | `{chunk_id, content, doc_id, file_title, doc_version, page, page_end, section_title, equipment_model, source_path, dense_score?, sparse_score?, hybrid_score?, rrf_score?, rerank_score?}` |
 | `RetrievalResult` | `{route_a: list[RetrievalHit], route_b: list[RetrievalHit], rrf_pool: list[RetrievalHit]（≤20）, degraded_flags: list[str]（HYDE_DEGRADED / SPARSE_OFF / …）, filter_expr}` |
@@ -404,7 +404,7 @@ flowchart TD
   G0 --> A["a_node 查询理解：多轮改写 + 型号识别（E4）"]
   A -->|"model_status=absent（E5）"| I["i_node 兜底输出"]
   A --> B["b_node 路A：腾讯云 Embedding + BM25 → VectorDB hybrid（status+ACL+型号过滤；E7）"]
-  A --> C["c_node 路B HyDE（超时 1.8s；E6）"]
+  A --> C["c_node 路B HyDE（超时 4.0s；E6）"]
   B --> E["e_node RRF k=60（候选池 20）"]
   C --> E
   E --> F["f_node 知识引擎 RunRerank（截断≤2000字；原始分阈值 top5；E8）"]
@@ -519,7 +519,7 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 | T4.1 | `QueryGraphState` v2 与图结构（去 d_node，加 h/i 与条件边） | F8、§11.3 | T0.6、T3.5 | `state.py`、`main_graph.py` | 图可编译；`ENABLE_SPARSE/HYDE/RERANK` 8 种组合可运行 |
 | T4.2 | a_node 查询理解（多轮改写 + 型号识别，删短路） | F12、§5.2.1、E4/E5 | T4.1、T3.7 | `nodes/a_node_query_understand.py`、`prompt/query_understand.py` | 改写+型号输出结构正确；1.5s 超时回退原问题；未识别不短路；`absent` 标记正确 |
 | T4.3 | b_node 召回改造（腾讯云 Embedding + BM25 + VectorStore.hybrid_search） | F3、§5.2.2、E7、D9/D11 | T4.1、T3.5、T2.7、T1.3 | `nodes/b_node_search_embedding.py` | filter 含 active + ACL + 型号（按 T1.3 确定的 VectorStore 语法）；top_k 20/20；`hybrid_search` WeightedRerank(['vector','sparse_vector'], 0.8/0.2)（或 RerankRrf）；关闭稀疏走纯稠密；腾讯云 Embedding/BM25/VectorStore 异常转 E7 |
-| T4.4 | c_node HyDE 改造 | F3、E6 | T4.1、T2.7 | `nodes/c_node_search_embedding_hyde.py` | 超时 1.8s 返回空；失败不阻塞；与 b 并行 |
+| T4.4 | c_node HyDE 改造 | F3、E6 | T4.1、T2.7 | `nodes/c_node_search_embedding_hyde.py` | 超时 4.0s 返回空；失败不阻塞；与 b 并行 |
 | T4.5 | e_node RRF 改造 | F3、§5.2.2 | T4.1 | `nodes/e_node_rrf.py` | 只融合两路；k=60；rank 从 1 起算；输出 ≤20 |
 | T4.6 | Rerank 客户端（知识引擎 RunRerank）+ f_node | F4、§5.2.3、E8、D10 | T0.5、T4.1 | `utils/reranker_http_utils.py`（改用腾讯云 SDK `lkeap`）、`nodes/f_node_rerank.py` | 请求/响应符合 §5.4.2（lkeap.tencentcloudapi.com，`RunRerank`，`lke-reranker-base`，总长 ≤2000 字截断有单测）；使用原始分（不再 sigmoid）阈值过滤 + top5；超时 1.5s/异常 → 降级 RRF（E8）；断崖默认关闭 |
 | T4.7 | h_node 证据判定 | §5.2.4、E9、D5 | T4.6 | `nodes/h_node_evidence_gate.py` | 纯规则：kept ≥1 → answer；=0 → fallback(no_evidence)；`absent` → fallback(model_no_docs)；异常 → error |
@@ -650,7 +650,7 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 | `RERANK_REGION` / `RERANK_MODEL` / `RERANK_TIMEOUT` / `RERANK_MAX_TOTAL_CHARS` / `RERANK_SCORE_THRESHOLD` / `RERANK_TOP_N` / `RERANK_CLIFF_ENABLED` | `ap-guangzhou` / `lke-reranker-base` / `1.5` / `2000` / 标定（原始分） / `5` / `false` | Rerank（知识引擎 RunRerank） |
 | `VECTOR_STORE` / `VECTORDB_URL` / `VECTORDB_USERNAME` / `VECTORDB_KEY` / `VECTORDB_DATABASE` / `VECTORDB_COLLECTION` / `CHUNKS_COLLECTION` / `MILVUS_URL` | `tencent_vectordb` / 控制台实例地址 / — / — / `kb` / `kb_chunks_v2` / `kb_chunks_v2` / `http://milvus:19530`（仅回退） | 向量库 |
 | `TOP_K_DENSE` / `TOP_K_SPARSE` / `HYBRID_WEIGHTS` / `RRF_CANDIDATES` / `ENABLE_SPARSE` / `ENABLE_HYDE` / `ENABLE_RERANK` | `20` / `20` / `0.8,0.2` / `20` / `true` / `true` / `true` | 检索 |
-| `HYDE_TIMEOUT` / `REWRITE_TIMEOUT` / `LLM_FIRST_TOKEN_TIMEOUT` | `1.8` / `1.5` / `10` | 超时 |
+| `HYDE_TIMEOUT` / `REWRITE_TIMEOUT` / `LLM_FIRST_TOKEN_TIMEOUT` | `4.0` / `1.5` / `10` | 超时（HyDE 超时 4.0s，因 TokenHub 非思考模式仍需约 2s） |
 | `CHUNK_STRATEGY` / `CHUNK_MAX_CHARS` / `CHUNK_MIN_CHARS` / `CHUNK_OVERLAP` | `structure` / `500` / `300` / `80` | 切块 |
 | `MAX_QUESTION_CHARS` / `HISTORY_WINDOW` / `ENABLE_HISTORY` | `1000` / `10` / `true` | 会话 |
 | `AUTH_SECRET` / `TOKEN_TTL` / `LOGIN_MAX_FAILS` / `LOGIN_LOCK_SECONDS` / `FILE_TICKET_TTL` | — / `8h` / `5` / `60` / `300` | 鉴权 |
@@ -717,10 +717,10 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 
 ---
 
-## 10. 与 PRD v0.15 的对应说明
+## 10. 与 PRD v0.16 的对应说明
 
 1. **D4（chunk_id）**：PRD §11.4 已同步为“`chunk_id` 显式确定性 INT64 主键（关闭 auto_id）”，不再存在差异。
 2. **文件 ticket**：PRD §5.4.1 / §11.5 已补充 `POST /files/{doc_id}/ticket`（300s 短期签名 URL）与 `/session` 路由。
-3. **腾讯云托管接口**：本 SPEC v1.6 的 D3、D9–D11、§5.2–§5.4、§8 与 PRD v0.15 的 §3.3、§4.1/§4.2、§5.2.2/§5.2.3、§6.1、§11.6 一一对应；**向量库当前主用 Milvus**（腾讯云 VectorDB 未开放，`VECTOR_STORE=milvus`），VectorDB 适配实现保留、后期可切回，业务语义不变。
+3. **腾讯云托管接口**：本 SPEC v1.7 的 D3、D9–D11、§5.2–§5.4、§8 与 PRD v0.15 的 §3.3、§4.1/§4.2、§5.2.2/§5.2.3、§6.1、§11.6 一一对应；**向量库当前主用 Milvus**（腾讯云 VectorDB 未开放，`VECTOR_STORE=milvus`），VectorDB 适配实现保留、后期可切回，业务语义不变。
 4. **TokenHub 端点**：Embedding 实际使用 TokenHub `kinfra-text-embedding-0.6b`（1024 维）、LLM 使用 TokenHub `hy4-flash`（OpenAI 兼容，`OPENAI_API_BASE=https://tokenhub.tencentmaas.com/v1`）；PRD 中的 `hunyuan-embedding` / 混元模型名仍为同接口备选，无需改代码。
 4. **本期不做 OCR**：文档解析按 D12 使用本地 PyMuPDF 仅支持文本型 PDF；扫描件/无文字层 PDF 拒绝（`SCANNED_PDF_UNSUPPORTED`）；OCR（腾讯云 OCR 多模态文档解析）与 COS 列为后期迭代，待上线时同步 PRD/SPEC 并启用公开 OCR 语料 `PUB-001/002`。

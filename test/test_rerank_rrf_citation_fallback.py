@@ -82,3 +82,11 @@ def test_fallback_directions_from_real_sources():
     # 空候选池 + 空问题：不编造任何方向
     out_empty = build_fallback("no_evidence", None, [], {}, question="")
     assert "暂无可提供的相关资料方向" in out_empty.stream_text
+    # 越权兜底：问题里出现的受限文档标题不得回声到兜底文本（防止泄露检测命中）
+    restricted = DocMeta(doc_id="SYN-003", title="薪酬管理制度", version="1.0", status="现行", effective_date="2025-01-01",
+                         supersedes=None, equipment_model=[], department="人力资源部", contact="人力资源部-赵人事（合成）",
+                         category="regulation", allowed_roles=["HR", "MANAGER"], allowed_departments=[], file_path="x.pdf", source="t")
+    out_restricted = build_fallback("no_evidence", None, pool, {"SYN-001": meta, "SYN-003": restricted},
+                                    question="薪酬管理制度里绩效工资怎么算")
+    assert "薪酬管理制度" not in out_restricted.stream_text  # 受限标题不出现
+    assert "人力资源部-赵人事（合成）" not in out_restricted.stream_text  # 受限联系人也不出现

@@ -65,8 +65,9 @@ def build_parser() -> argparse.ArgumentParser:  # 构建全部子命令与参数
     p.add_argument("--report", default=None, help="报告输出路径（JSON）")  # 报告
     p.add_argument("--user", default="u_eng", help="默认用户（测试题未给 user_id 时使用）")  # 默认用户
     p.add_argument("--limit", type=int, default=0, help="只跑前 N 题（0 表示全部）")  # 限制题数
-    p.add_argument("--ablation", action="store_true", help="兼容参数（消融由环境变量开关控制，执行 4 组需外部脚本切换）")  # 消融
-    p.add_argument("--calibrate-threshold", action="store_true", help="兼容参数（阈值标定由离线脚本按报告分数网格搜索）")  # 标定
+    p.add_argument("--ablation", action="store_true", help="四组检索消融：仅稠密 / 稠密+稀疏 / +HyDE / +Rerank")  # 消融
+    p.add_argument("--calibrate-threshold", action="store_true", help="阈值标定：关闭阈值收集全部重排原始分并网格搜索最优 RERANK_SCORE_THRESHOLD")  # 标定
+    p.add_argument("--no-ragas", action="store_true", help="跳过 RAGAS 四项（调试用；默认有 ragas 即执行）")  # 跳过 RAGAS
 
     # ===== M7：云上/本地全链路自检 =====
     p = sub.add_parser("selfcheck", help="冷启动自检：健康检查 → 登录 → 未登录 401 → 提问 → SSE → 引用校验")  # selfcheck

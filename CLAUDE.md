@@ -10,8 +10,8 @@
 
 | 文档 | 作用 |
 |---|---|
-| `docs/PRD.md`（v0.15） | 需求、范围、验收门槛（§7.9）、异常流程 E1–E19（§4.3）、骨架改造（§11）；外部能力**全为腾讯云托管接口**，文档解析为本地 PyMuPDF（文本型 PDF，**本期无 OCR / 无 COS**）；向量库当前为腾讯云 CVM 自建 **Milvus**（VectorDB 未开放，保留后期可选） |
-| `docs/SPEC.md`（v1.6） | 目录结构（§2）、架构决策 D1–D12（§3）、公共契约（§4）、五模块接口（§5）、数据流（§6）、任务 T0.1–T7.5（§7）、依赖（§8）、最小验证命令（§9） |
+| `docs/PRD.md`（v0.16） | 需求、范围、验收门槛（§7.9）、异常流程 E1–E19（§4.3）、骨架改造（§11）；外部能力**全为腾讯云托管接口**，文档解析为本地 PyMuPDF（文本型 PDF，**本期无 OCR / 无 COS**）；向量库当前为腾讯云 CVM 自建 **Milvus**（VectorDB 未开放，保留后期可选）；LLM 关闭思考链（`LLM_REASONING_EFFORT=none`）、`HYDE_TIMEOUT=4.0s` |
+| `docs/SPEC.md`（v1.7） | 目录结构（§2）、架构决策 D1–D12（§3）、公共契约（§4）、五模块接口（§5）、数据流（§6）、任务 T0.1–T7.5（§7）、依赖（§8）、最小验证命令（§9） |
 
 冲突时：需求口径以 PRD 为准，接口 / 命令 / 任务编号以 SPEC 为准。发现文档不一致先提出，不要自行改口径。
 
@@ -34,7 +34,7 @@
 - **向量库**：当前使用 **Milvus**（腾讯云 CVM 自建 Milvus 3.0.x + `pymilvus 3.0.4`，默认 `VECTOR_STORE=milvus`，`MILVUS_URL=http://<CVM>:19530`，编排 `deploy/milvus-compose.yml`），集合 `kb_chunks_v2`，显式 INT64 主键 + `dense_vector`(1024, COSINE) + `sparse_vector`(BM25, IP) + 标量/数组字段；混合检索用 `AnnSearchRequest` 两路 + `WeightedRanker(0.8, 0.2, norm_score=True)`；过滤条件前置：`status == "active"` + ACL + 可选型号（`ARRAY_CONTAINS`）；**腾讯云 VectorDB（`tcvectordb 2.1.1`，`VECTOR_STORE=tencent_vectordb`）实现保留，待平台开放后可切回**——统一经 `processor/common/vector_store/` 适配层访问，业务代码不得直接调 SDK
 - **Embedding**：腾讯云 Embedding API（OpenAI 兼容 `POST /v1/embeddings`，`EMBEDDING_MODEL=hunyuan-embedding`、`EMBEDDING_DIM=1024`；备选 TokenHub `kinfra-text-embedding-0.6b`；旧 `GetEmbedding` 已预下线，禁用）；稀疏 = BM25（`tcvdb-text` `BM25Encoder.default("zh")`：文档 `encode_texts`、查询 `encode_queries`，不得混用）
 - **检索增强**：多路召回（原查询 ∥ HyDE）+ RRF（k=60，排名从 1 起算，候选池 20）+ 腾讯云知识引擎原子能力 `RunRerank`（`lkeap.tencentcloudapi.com`，Version 2024-05-22，`lke-reranker-base`，地域 `ap-guangzhou` / `ap-beijing`；返回原始分，可负，不做 sigmoid；Query+Docs 总长 ≤ 2000 字符，候选文本截断后送打分；阈值 `RERANK_SCORE_THRESHOLD` 以原始分标定 + top 5）
-- **LLM**：腾讯云混元 OpenAI 兼容端点（`ChatOpenAI`，`OPENAI_API_BASE / OPENAI_API_KEY / LLM_DEFAULT_MODEL`，流式，`temperature ≤ 0.2`）
+- **LLM**：腾讯云混元/TokenHub OpenAI 兼容端点（`ChatOpenAI`，`OPENAI_API_BASE / OPENAI_API_KEY / LLM_DEFAULT_MODEL`，流式，`temperature ≤ 0.2`；`LLM_REASONING_EFFORT=none` 关闭推理模型思考链：首字约 0.6s、生成节点约 2s；`HYDE_TIMEOUT=4.0s`、HyDE 提示词限 120 字）
 - **存储**：MongoDB（本地调试容器或腾讯云数据库 MongoDB 托管；会话 + 多轮历史，按 `(user_id, session_id)`）、云硬盘 `data/raw/` 原始 PDF 与 `data/parsed/` 解析缓存、`data/index_meta.json`、入库/评测报告（本期不使用 COS）
 - **服务**：FastAPI（端口 8001）+ SSE（`DELTA` / `FINAL` / `ERROR`）+ 静态页 `web/pages/chat.html`；鉴权 HS256 JWT（token 只含 `user_id`，角色实时读 `config/users.yaml`）+ 文档级 ACL + 文件 ticket（300s）
 - **评测**：RAGAS（仅在可回答题计算；裁判 LLM = 腾讯云混元 API，裁判 Embedding = 腾讯云 Embedding API，**不得走默认 OpenAI、不用本地 BGE-M3**）+ 自定义指标（Recall@20/5、nDCG@5、引用正确率、错误置信回答率、兜底合格率、方向给出率、越权泄露率、多轮改写正确率、延迟）
@@ -86,7 +86,7 @@
 
 ## 工作方式
 
-1. **当前阶段（用户已确认）**：暂不按“一次只实现一个模块、先给计划再改代码”的分步方式推进；按 PRD v0.15 / SPEC v1.6 的定稿口径整体实现 MVP（外部腾讯云接口做适配层，无凭证时用 fake 跑单测）。实现仍须遵守“编码规范（强制）”与 SPEC §4/§5 契约。
+1. **当前阶段（用户已确认）**：暂不按“一次只实现一个模块、先给计划再改代码”的分步方式推进；按 PRD v0.16 / SPEC v1.7 的定稿口径整体实现 MVP（外部腾讯云接口做适配层，无凭证时用 fake 跑单测）。实现仍须遵守“编码规范（强制）”与 SPEC §4/§5 契约。
 2. 若用户之后要求回到分步模式（一次一个模块、先计划后改代码），以用户明确要求为准。
 3. 改动必须遵循 SPEC §4 公共契约（错误码 §4.1、SSE §4.2、REST §4.3、数据结构 §4.4）与 §5 五模块输入 / 输出接口；需要变更契约时同步更新 SPEC。
 4. 完成后按验收项逐条报告，并贴出验证命令的真实结果（没跑或失败都要说明，不得声称通过）。

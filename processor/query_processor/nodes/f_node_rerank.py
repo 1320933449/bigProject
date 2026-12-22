@@ -42,9 +42,9 @@ class NodeRerank(NodeBase):  # f_node 节点
         pool: list[RetrievalHit] = list(state.get("rrf_pool") or [])  # RRF 候选池
         top_n = cfg.rerank_top_n  # 保留条数（默认 5）
         if not pool:  # 没有候选
-            return {"reranked_docs": [], "rerank_degraded": False}  # 空结果（h_node 会判兜底）
+            return {"reranked_docs": [], "rerank_degraded": False, "rerank_raw_scores": []}  # 空结果（h_node 会判兜底）
         if not cfg.enable_rerank:  # 关闭重排（消融对比用）
-            return {"reranked_docs": pool[:top_n], "rerank_degraded": False}  # 直接取 RRF 前 top_n
+            return {"reranked_docs": pool[:top_n], "rerank_degraded": False, "rerank_raw_scores": []}  # 直接取 RRF 前 top_n
         qu = state.get("qu")  # 查询理解结果
         query = (qu.rewritten_query if qu else "") or state.get("question", "")  # 重排查询文本
         try:  # ===== 截断 + 调 RunRerank + 校验 =====
@@ -54,14 +54,15 @@ class NodeRerank(NodeBase):  # f_node 节点
                 raise ValueError(f"RunRerank 返回条数不符：{len(scores)} != {len(used)}")  # 触发降级
             scored = [replace(h, rerank_score=float(s)) for h, s in zip(used, scores)]  # 写回原始分（保留完整 content）
         except Exception:  # 超时 / 异常 / 返回不符 → E8 降级：RRF 顺序前 top_n
-            return {"reranked_docs": pool[:top_n], "rerank_degraded": True}  # 降级结果（无 rerank_score）
+            return {"reranked_docs": pool[:top_n], "rerank_degraded": True, "rerank_raw_scores": []}  # 降级结果（无 rerank_score）
 
+        scored.sort(key=lambda h: h.rerank_score if h.rerank_score is not None else float("-inf"), reverse=True)  # 按原始分降序
+        raw_scores = [float(h.rerank_score) for h in scored[:top_n] if h.rerank_score is not None]  # 阈值过滤前 top_n 原始分（阈值标定用）
         threshold = cfg.rerank_score_threshold  # 原始分阈值（None 表示不过滤）
         if threshold is not None:  # 配置了阈值才过滤
             scored = [h for h in scored if (h.rerank_score or 0.0) >= threshold]  # 低于阈值的片段被过滤
-        scored.sort(key=lambda h: h.rerank_score if h.rerank_score is not None else float("-inf"), reverse=True)  # 按原始分降序
         kept = scored[:top_n]  # 取前 top_n
-        return {"reranked_docs": kept, "rerank_degraded": False}  # 返回重排结果
+        return {"reranked_docs": kept, "rerank_degraded": False, "rerank_raw_scores": raw_scores}  # 返回重排结果与原始分
 
 
 __all__ = ["NodeRerank", "build_rerank_inputs"]  # 对外导出

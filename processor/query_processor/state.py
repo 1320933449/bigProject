@@ -41,6 +41,7 @@ class QueryGraphState(TypedDict, total=False):  # 查询图状态（total=False 
     degraded_flags: Annotated[list, _merge_flags]  # 降级标记（并行节点追加时去重合并）
     rrf_pool: list  # RRF 合并后的候选池（≤20）
     reranked_docs: list  # 重排后保留的片段（≤5，含 rerank_score）
+    rerank_raw_scores: list  # 阈值过滤前 top_n 的重排原始分（阈值标定用）
     rerank_degraded: bool  # 重排是否降级
     decision: str  # 证据判定结果：answer / fallback
     gate_reason: str  # 判定原因：ok / no_evidence / model_no_docs

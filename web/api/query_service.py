@@ -9,6 +9,7 @@
 from __future__ import annotations  # 延迟类型解析
 
 import os  # 读取环境变量
+from contextlib import asynccontextmanager  # 应用生命周期（启动预热）
 from pathlib import Path  # 静态页路径
 from typing import Any, Optional  # 类型注解
 
@@ -41,7 +42,27 @@ from web.api.auth import (  # 鉴权依赖
 
 dotenv.load_dotenv(override=True)  # 加载 .env；override=True 使 .env 优先于系统已有环境变量
 
-app = FastAPI(title="半导体封测企业内部知识库 RAG 问答助手", description="检索服务 API（端口 8001）")  # 应用实例
+
+def _warmup() -> None:  # 服务启动预热：提前加载 BM25 词典与 Milvus 集合，避免首个用户请求承担冷启动耗时
+    try:  # BM25 词典首次加载较慢（数秒），启动时预热
+        from utils.embedding_utils import get_bm25_encoder  # 延迟导入
+        get_bm25_encoder()  # 触发 BM25Encoder.default("zh") 单例加载
+    except Exception:  # 预热失败不影响服务启动（首个请求会重试/报错）
+        pass  # 忽略
+    try:  # 触发向量库客户端连接与集合加载
+        from processor.common.vector_store import get_vector_store  # 延迟导入
+        get_vector_store().ping()  # 轻量连通性与集合加载
+    except Exception:  # 向量库暂不可用不阻塞启动
+        pass  # 忽略
+
+
+@asynccontextmanager  # 生命周期上下文管理器
+async def _lifespan(_app: FastAPI):  # 应用启动/关闭钩子
+    _warmup()  # 启动时预热（同步执行，耗时数秒，仅一次）
+    yield  # 交给应用运行
+
+
+app = FastAPI(title="半导体封测企业内部知识库 RAG 问答助手", description="检索服务 API（端口 8001）", lifespan=_lifespan)  # 应用实例（带启动预热）
 
 _cors_raw = os.getenv("CORS_ORIGINS", "*")  # 允许跨域的来源（逗号分隔；默认 * 便于本地联调）
 _cors_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()] or ["*"]  # 解析成列表

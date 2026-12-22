@@ -1,0 +1,116 @@
+{
+  "judge_model": "deepseek-v4-pro-0813",
+  "eval_user": "u_eng",
+  "rows": [
+    {
+      "question": "问题名：贴片机 SMT-800 开机前压缩空气压力应在什么范围？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.9764,
+        "Answer Correctness": 0.9341,
+        "Context Precision": 1.0,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：贴片机报 E01 报警时应如何按步骤处理？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.9416,
+        "Answer Correctness": 0.8033,
+        "Context Precision": 0.75,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：焊线机 WB-200 的键合参数标准是什么？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.9682,
+        "Answer Correctness": 0.7865,
+        "Context Precision": 0.5,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：塑封机 MOLD-300 的工艺参数标准是多少？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.9616,
+        "Answer Correctness": 0.737,
+        "Context Precision": 0.5,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：测试机 T-900 无法联机时应如何排查？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 0.9,
+        "Answer Relevancy": 0.9654,
+        "Answer Correctness": 0.7424,
+        "Context Precision": 1.0,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：分选机 H-500 卡料时应如何处理？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 0.8667,
+        "Answer Relevancy": 0.9457,
+        "Answer Correctness": 0.8213,
+        "Context Precision": 1.0,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：洁净车间的温度、湿度和压差要求是多少？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.7519,
+        "Answer Correctness": 0.7172,
+        "Context Precision": 1.0,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：温控表、压力表、游标卡尺等测量设备的校准周期是多久？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.8263,
+        "Answer Correctness": 0.9988,
+        "Context Precision": 1.0,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：设备故障报修后，一般故障和停线故障的响应时限分别是多少？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.7788,
+        "Answer Correctness": 0.9061,
+        "Context Precision": 0.0,
+        "Context Recall": 1.0
+      }
+    },
+    {
+      "question": "问题名：上岗资格证到期前需要做什么？",
+      "status": "answered",
+      "metrics": {
+        "Faithfulness": 1.0,
+        "Answer Relevancy": 0.8098,
+        "Answer Correctness": 1.0,
+        "Context Precision": 1.0,
+        "Context Recall": 1.0
+      }
+    }
+  ]
+}

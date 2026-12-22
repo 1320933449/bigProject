@@ -160,7 +160,7 @@ class MilvusStore(VectorStore):  # Milvus 实现（当前主用，VECTOR_STORE=m
         return {  # 字段名必须与 schema 一致
             "chunk_id": chunk_id_of(chunk),  # 确定性主键（同 doc_id+version+index 重复导入幂等）
             "dense_vector": [float(x) for x in dense],  # 稠密向量（float 列表）
-            "sparse_vector": {int(k): float(v) for k, v in (sparse or {}).items()},  # 稀疏向量（int tokenId→float 权重）
+            "sparse_vector": {int(k): float(v) for k, v in (sparse or {}).items() if int(k) >= 0 and float(v) > 0},  # 稀疏向量（过滤非正权重，Milvus 不接受负值）
             "content": chunk.content,  # 正文
             "doc_id": chunk.doc_id,  # 文档 ID
             "file_title": chunk.file_title,  # 文档标题
@@ -234,7 +234,7 @@ class MilvusStore(VectorStore):  # Milvus 实现（当前主用，VECTOR_STORE=m
             from pymilvus import AnnSearchRequest, WeightedRanker  # pymilvus 混合检索模型
         except Exception as exc:  # 导入失败
             raise VectorStoreError("RETRIEVAL_UNAVAILABLE", f"pymilvus 混合检索模型导入失败：{exc}") from exc  # 转统一错误
-        sparse_data = {int(k): float(v) for k, v in sparse.items()}  # 稀疏查询向量（tokenId→权重）
+        sparse_data = {int(k): float(v) for k, v in sparse.items() if int(k) >= 0 and float(v) > 0}  # 稀疏查询向量（过滤非正权重）
         try:  # 构造两路检索请求（同一过滤表达式，先过滤后召回）
             reqs = [  # 稠密路 + 稀疏路
                 AnnSearchRequest(  # 稠密向量检索请求
