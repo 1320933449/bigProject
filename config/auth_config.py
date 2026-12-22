@@ -36,6 +36,16 @@ class AuthConfig:  # 鉴权配置容器
     users_path: str = "config/users.yaml"  # 用户表文件路径
     pbkdf2_iterations: int = 120_000  # PBKDF2-HMAC-SHA256 迭代次数
     jwt_alg: str = "HS256"  # JWT 签名算法
+    upload_roles: tuple[str, ...] = ("ENGINEER", "PROCESS", "FUNC", "HR", "DEPT_HEAD")  # 可上传角色
+    review_roles: tuple[str, ...] = ("DEPT_HEAD",)  # 可审核角色（还需同部门）
+    history_view_roles: tuple[str, ...] = ("ENGINEER", "PROCESS", "DEPT_HEAD", "HR", "MANAGER")  # 可查历史版本角色
+
+
+def _parse_roles(raw: str | None, default: tuple[str, ...]) -> tuple[str, ...]:  # 解析逗号分隔的角色列表
+    if not raw or not raw.strip():  # 未配置或空串
+        return default  # 使用默认角色集合
+    roles = tuple(r.strip().upper() for r in raw.split(",") if r.strip())  # 拆分并规范化
+    return roles or default  # 全空时回退默认
 
 
 def _load_auth_config() -> AuthConfig:  # 从环境变量组装 AuthConfig
@@ -46,6 +56,9 @@ def _load_auth_config() -> AuthConfig:  # 从环境变量组装 AuthConfig
         login_lock_seconds=int(os.getenv("LOGIN_LOCK_SECONDS", "60")),  # 锁定时长
         file_ticket_ttl=int(os.getenv("FILE_TICKET_TTL", "300")),  # 文件 ticket 有效期
         users_path=os.getenv("USERS_PATH", "config/users.yaml"),  # 用户表路径
+        upload_roles=_parse_roles(os.getenv("UPLOAD_ROLES"), ("ENGINEER", "PROCESS", "FUNC", "HR", "DEPT_HEAD")),  # 上传角色
+        review_roles=_parse_roles(os.getenv("REVIEW_ROLES"), ("DEPT_HEAD",)),  # 审核角色
+        history_view_roles=_parse_roles(os.getenv("HISTORY_VIEW_ROLES"), ("ENGINEER", "PROCESS", "DEPT_HEAD", "HR", "MANAGER")),  # 历史版本可查角色
     )
 
 

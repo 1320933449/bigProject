@@ -37,7 +37,8 @@ class NodeSearchEmbedding(NodeBase):  # 路 A 召回节点
         cfg = app_config  # 配置别名
         try:  # 串联向量化与检索，统一转错误
             store = get_vector_store()  # 向量库实现（默认 VectorDB）
-            filter_expr = build_filter_expr(user, qu.filter_models, store.kind)  # 生成权限/状态/型号过滤表达式
+            status_scope = str(state.get("retrieval_status") or "active")  # 检索状态：默认 active；历史查询为 archived
+            filter_expr = build_filter_expr(user, qu.filter_models, store.kind, status=status_scope)  # 生成状态/权限/型号过滤表达式
             emb = embed_query(query_text)  # 查询向量化（dense 1024 + sparse BM25 encode_queries）
             dense = emb["dense"][0]  # 稠密查询向量
             sparse = emb["sparse"][0]  # 稀疏查询向量

@@ -7,13 +7,14 @@
 4) 输出 eval/test_result.csv（UTF-8 BOM，9 列，None/NaN 统一记 0）。
 
 说明：
-- 裁判 LLM 默认使用腾讯云 TokenHub 的混元 4 标准模型 hy4（可用环境变量 RAGAS_JUDGE_MODEL 覆盖，需支持关闭思考）；
+- 裁判 LLM 默认使用腾讯云 TokenHub 高阶模型 deepseek-v4-pro-0813（可用环境变量 RAGAS_JUDGE_MODEL 覆盖，需支持关闭思考）；
 - 裁判 Embedding 走项目现有腾讯云 Embedding API（utils/embedding_utils._embed_dense），不走 OpenAI 默认；
 - 模型与密钥来自项目 .env（config/lm_config.py、config/embedding_config.py）；
 - 调用用户默认 u_eng（设备部工程师，对公开现行文档有权限），可用环境变量 EVAL_USER 覆盖。
 """
 from __future__ import annotations  # 延迟类型解析
 
+import argparse  # 命令行参数（--version 输出文件版本后缀）
 import asyncio  # 异步桥接（RAGAS 异步 Embedding 接口）
 import csv  # 读写 CSV
 import json  # contexts 列序列化
@@ -99,7 +100,7 @@ def _build_judge() -> Any:  # 构造 RAGAS 裁判 LLM（腾讯云 TokenHub，关
     from config.lm_config import lm_config  # 模型端点与 Key
     from langchain_openai import ChatOpenAI  # OpenAI 兼容 Chat 客户端
     return ChatOpenAI(  # 构造裁判客户端
-        model=JUDGE_MODEL,  # 裁判模型（默认 hy4）
+        model=JUDGE_MODEL,  # 裁判模型（默认 deepseek-v4-pro-0813；由环境变量 RAGAS_JUDGE_MODEL 指定）
         temperature=0,  # 裁判输出要稳定
         base_url=lm_config.base_url,  # TokenHub / 混元 OpenAI 兼容端点
         api_key=lm_config.api_key,  # API Key
@@ -109,7 +110,15 @@ def _build_judge() -> Any:  # 构造 RAGAS 裁判 LLM（腾讯云 TokenHub，关
     )
 
 
-def main() -> int:  # 脚本入口
+def main(argv: list[str] | None = None) -> int:  # 脚本入口
+    global RESULT_CSV, DETAIL_JSON  # 允许按 --version 重定向输出文件名
+    parser = argparse.ArgumentParser(description="RAGAS 评估脚本（eval/evaluate.py）")  # 参数解析器
+    parser.add_argument("--version", default="", help="结果文件版本后缀（如 v2 → eval/test_result_v2.csv 与 test_result_detail_v2.json）")  # 版本后缀
+    args = parser.parse_args(argv)  # 解析参数
+    suffix = re.sub(r"[^0-9A-Za-z._-]", "", str(args.version or "").strip())  # 清洗版本后缀（防路径穿越）
+    if suffix:  # 指定版本：生成带版本号的新结果文件，不覆盖旧结果
+        RESULT_CSV = ROOT / "eval" / f"test_result_{suffix}.csv"  # 例如 eval/test_result_v2.csv
+        DETAIL_JSON = ROOT / "eval" / f"test_result_detail_{suffix}.json"  # 例如 eval/test_result_detail_v2.json
     warnings.filterwarnings("ignore")  # 屏蔽 RAGAS / LangChain 弃用警告
     if not TEST_CSV.exists():  # 输入不存在
         print(f"测试集不存在：{TEST_CSV}")  # 提示

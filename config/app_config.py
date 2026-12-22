@@ -51,6 +51,7 @@ class AppConfig:  # 全局运行参数容器（字段默认值即 PRD/SPEC 默�
     report_dir: str = "data/ingest_reports"  # 入库报告输出目录
     eval_report_dir: str = "data/eval_reports"  # 评测报告输出目录
     lock_dir: str = "data/.locks"  # 导入文件锁目录
+    upload_dir: str = "data/uploads"  # 上传待审核区（PDF + 审核记录 JSON，PRD v0.17）
     index_meta_path: str = "data/index_meta.json"  # 索引元数据文件路径
     manifest_path: str = "manifests/docs.yaml"  # 文档清单路径
     users_path: str = "config/users.yaml"  # 用户表路径
@@ -98,6 +99,7 @@ def _load_from_env() -> AppConfig:  # 从环境变量构造 AppConfig
     return AppConfig(  # 仅覆盖需要外部配置的项，其余用默认值
         raw_dir=_env_str("DATA_RAW_DIR", "data/raw"),  # 原始 PDF 目录（可选覆盖）
         parsed_dir=_env_str("DATA_PARSED_DIR", "data/parsed"),  # 解析缓存目录（可选覆盖）
+        upload_dir=_env_str("UPLOADS_DIR", "data/uploads"),  # 上传待审核区目录（可选覆盖）
         chunk_strategy=_env_str("CHUNK_STRATEGY", "structure"),  # 切片策略
         chunk_max_chars=_env_int("CHUNK_MAX_CHARS", 500),  # 切块上限
         chunk_min_chars=_env_int("CHUNK_MIN_CHARS", 300),  # 切块下限

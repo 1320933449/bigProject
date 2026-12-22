@@ -6,10 +6,11 @@
 - 文档目标：统一产品范围、业务流程、功能模块、页面职责、业务规则和验收标准，作为产品、设计、研发、测试及编码助手（Vibe Coding）的协同依据。
 - 项目形态：单页 Web 问答应用（FastAPI + SSE + 静态页 `chat.html`）+ 离线 CLI 知识入库工具 + 离线评测脚本；以 `C:\rags` 学习项目（knowledge_base_1015）为基础骨架迭代。
 - 项目性质与行业：学习项目，按真实产品标准约束；行业为半导体封测（OSAT）；语料只用公开 + 合成脱敏文档。
-- 版本：v0.16（2026-12-21，LLM 关闭思考链与 HyDE 调优）：TokenHub 推理模型经 `LLM_REASONING_EFFORT=none` 关闭思考链（首字约 0.6s、生成节点 22s→2s）；HyDE 提示词限 120 字、`HYDE_TIMEOUT` 默认 1.8s→4.0s，HyDE 路不再降级；其余沿用 v0.15（向量库为腾讯云 CVM 自建 Milvus）。
+- 版本：v0.18（2026-12-22，上传版本候选自动提取·方案 B）：上传时系统自动从文件名与 PDF 封面/前 3 页文字（文件编号、版本号/版次/Rev、第X版、生效日期、标题）提取 `doc_id / version / version_label / effective_date / title` 候选并在管理页预填；识别不到版本号时强制上传人手工填写（不自动生成假版本、不覆盖旧版）；新增 `/uploads/preview` 预览接口与 `version_label / version_source` 审计字段。其余沿用 v0.17（权限、三态版本、历史版本受控查询、归档不删除）。
+- 上一版本：v0.17（2026-12-22，权限与版本流程增强）：新增角色 `PROCESS`（工艺工程师）、`DEPT_HEAD`（部门负责人/审核人）；新增轻量管理页（文档上传 → 待审核 → 部门负责人审核发布/驳回，上传人 ≠ 审核人）；文档版本改为三态（待审核 `pending_review` → 现行 `active` → 作废归档 `archived`，旧版不删除）；历史版本按问题自动识别意图，仅 `ENGINEER / PROCESS / DEPT_HEAD / HR / MANAGER` 可查（`OPERATOR`、`FUNC` 不可查）；版本号强制非空、同版本不覆盖（内容相同幂等跳过）；其余沿用 v0.16（本地 PyMuPDF、TokenHub LLM、Milvus）。
 - 上一版本：v0.15（2026-12-21，向量库切换为 Milvus）：腾讯云向量数据库 VectorDB 当前未开放，向量库按原回退方案改为**腾讯云 CVM 自建 Milvus 3.0.x**（`VECTOR_STORE=milvus`，集合 `kb_chunks_v2`，schema 与过滤语义不变，`deploy/milvus-compose.yml`）；`TencentVectorDBStore` 实现保留，待 VectorDB 开放后可切回 `tencent_vectordb`（需重建索引）。嵌入/LLM 实际使用腾讯云 TokenHub OpenAI 兼容端点（`kinfra-text-embedding-0.6b` 1024 维 + 混元 `hy4-flash`）。其余沿用 v0.14（本地 PyMuPDF 文本型 PDF、无 OCR/无 COS；tcvdb-text BM25、知识引擎 RunRerank）。正文凡写“默认腾讯云 VectorDB / 回退 Milvus”处，自本版起统一按“当前使用 Milvus / VectorDB 后期可选”理解。
-- 版本范围：本版本聚焦文本型 PDF 解析与入库（无 OCR）、多策略切片与版本元数据、多路召回与 HyDE、知识引擎 RunRerank 重排、引用式流式生成、无依据兜底、单页对话、多轮对话、权限与部门隔离、RAGAS 评测、腾讯云部署。
-- 不包含范围：与企业 SSO/LDAP 集成、段落级/字段级权限、员工个人薪资明细等个人信息入库、Web 导入页与 HTTP 上传接口、父子块切片、跨文档新旧正文对比、Excel 表格文件解析、**OCR 与扫描件/纯图片 PDF 解析（后期迭代）**、**腾讯云 COS 对象存储（本期不使用）**、图片/图纸/曲线的视觉问答、Web 联网搜索、自动版本识别与文档自动同步、模型训练与微调、反馈/工单/统计后台、应用侧独立 MinIO、私有化/本地机房部署、高并发优化。
+- 版本范围：本版本聚焦文本型 PDF 解析与入库（无 OCR）、多策略切片与版本元数据、文档上传/审核管理页、受控历史版本查询、多路召回与 HyDE、知识引擎 RunRerank 重排、引用式流式生成、无依据兜底、单页对话、多轮对话、权限与部门隔离、RAGAS 评测、腾讯云部署。
+- 不包含范围：与企业 SSO/LDAP 集成、段落级/字段级权限、员工个人薪资明细等个人信息入库、父子块切片、跨文档新旧正文对比、Excel 表格文件解析、**与外部 PLM/文控系统的自动同步（本期仅支持上传时识别版本）**、**OCR 与扫描件/纯图片 PDF 解析（后期迭代）**、**腾讯云 COS 对象存储（本期不使用）**、图片/图纸/曲线的视觉问答、Web 联网搜索、模型训练与微调、反馈/工单/统计后台、应用侧独立 MinIO、私有化/本地机房部署、高并发优化。
 - 图片说明：文档中需补图的位置统一采用 `【此处需要一张xxx 的xxx图，用于表达xxxx】` 格式，便于后续补图或使用 AI 生成。
 
 【此处需要一张“半导体封测企业内部知识库 RAG 问答助手”的业务全景图，用于表达离线入库（manifest → 本地 PyMuPDF 文本型 PDF 解析 → 切片 → 腾讯云 Embedding/BM25 → 向量数据库 VectorDB）、问答服务（检索 → RunRerank 重排 → 生成/兜底）、单页对话界面、权限与腾讯云模型服务之间的整体关系】
@@ -43,7 +44,7 @@
 - 权限链路可完成：文档级 ACL 检索前过滤，引用 / 兜底方向 / 历史 / 原 PDF 访问全链路同权限，越权泄露率为 0。
 - 评测可完成：70–100 题测试集、RAGAS 指标 + 自定义指标 + 四组消融对比报告、异常用例集成测试记录。
 - 质量达标：混合召回 Recall@20 ≥ 90%、重排后 Recall@5 ≥ 90% / nDCG@5 ≥ 0.80、RAGAS faithfulness ≥ 0.90 / answer relevancy ≥ 0.85、引用正确率 ≥ 95%、错误置信回答率 ≤ 2%、无答案题不编造 100% / 有效方向 ≥ 80%、首字 ≤ 5s / 完整 ≤ 15s（p90）。
-- 系统部署在腾讯云，一条命令可复现“入库 → 启动 → 登录 → 问答 → 评测”，异常流程 E1–E19 全部验证通过。
+- 系统部署在腾讯云，一条命令可复现“入库 → 启动 → 登录 → 问答 → 评测”，异常流程 E1–E21 全部验证通过。
 
 【此处需要一张项目目标与范围图的结构图，用于表达“知识入库 + 问答链路 + 权限与多轮 + 评测与部署”的整体范围】
 
@@ -58,8 +59,8 @@
 
 ### 3.2 系统与权限角色
 
-- 权限角色（`config/users.yaml`）：`ENGINEER`（设备/工艺工程师）、`OPERATOR`（一线操作员）、`FUNC`（职能部门员工）、`HR`、`MANAGER`、`ALL`（系统内置公共角色，所有登录用户隐含拥有）。用户由“部门 + 角色”共同决定可访问的文档范围（文档级 ACL）。
-- 系统管理员（离线运维，不在 Web 端提供管理后台）：维护 `manifests/docs.yaml`（文档清单、版本、ACL）、`config/users.yaml`（用户与角色）、执行 CLI 入库与重跑、运行评测脚本、维护环境配置与密钥。
+- 权限角色（`config/users.yaml`）：`ENGINEER`（设备工程师）、`PROCESS`（工艺工程师）、`OPERATOR`（技术员/一线操作员）、`FUNC`（职能部门员工）、`HR`、`MANAGER`、`DEPT_HEAD`（部门负责人/审核人）、`ALL`（系统内置公共角色，所有登录用户隐含拥有）。用户由“部门 + 角色”共同决定可访问的文档范围（文档级 ACL）与动作权限（查看现行版/查看历史版本/上传/审核）。
+- 系统管理员（离线运维）：维护 `config/users.yaml`（用户与角色）、`manifests/docs.yaml`（底层文档清单，可由审核通过自动更新）、执行 CLI 入库与重跑、运行评测脚本、维护环境配置与密钥。文档上传与审核通过轻量管理页（`web/pages/admin.html`）由归属部门人员与部门负责人完成；不提供用户管理后台、权限配置后台，不与企业 SSO/PLM 对接。
 - 访客 / 未登录用户：除登录页外不可使用任何功能（无游客浏览模式）。
 
 ### 3.3 协同系统
@@ -78,12 +79,12 @@
 
 ### 4.1 知识入库主流程（离线 CLI）
 
-1. 系统管理员在 `manifests/docs.yaml` 登记文档：doc_id、标题、版本、状态、生效日期、替代关系、设备型号、责任部门/联系人、分类、ACL、文件路径、来源。
-2. CLI 执行整批校验：必填字段、ACL 必填、角色/部门取值存在于 `config/users.yaml`、同一 doc_id 仅一个现行版本、supersedes 指向有效文档；校验不通过则整批不写索引。
+1. 文档登记：① 离线 CLI 路径：系统管理员在 `manifests/docs.yaml` 登记文档（doc_id、标题、版本、状态、生效日期、替代关系、设备型号、责任部门/联系人、分类、ACL、文件路径、来源）；② 管理页路径：归属部门人员上传新文档/新版本 → 生成待审核记录（`pending_review`，不写索引）→ 同部门 `DEPT_HEAD` 审核「通过并发布」→ 自动写回 manifest（旧版置作废、新版现行、设置 `supersedes`）并执行入库。
+2. 校验：必填字段、ACL 必填、角色/部门取值存在于 `config/users.yaml`、同一 doc_id 仅一个现行版本、supersedes 指向有效文档、版本号非空且同一 doc_id 内唯一；校验不通过则不写索引。
 3. 用本地 PyMuPDF 解析文本型 PDF（有文字层的 PDF）：逐页抽取文本块，落盘 `full.md`、`content_list.json` 与 `meta.json`（缓存复用），建立 block → 页码映射（page_idx + 1）；无文字层的扫描件拒绝并提示“暂不支持 OCR”。
 4. 按配置策略切片（结构感知 / 递归），为每个 chunk 写入文档元数据、页码、ACL 与策略标识。
 5. 调用腾讯云 Embedding API 生成稠密向量（1024 维），调用 `tcvdb-text` BM25 生成稀疏向量；文本为「文档标题 + 章节标题 + 正文」。
-6. 新版本 chunk 以 `status="staging"` 写入向量数据库（默认腾讯云 VectorDB，回退 Milvus）；全部成功后删除同 doc_id 旧版 chunk，并将新版置为 `active`；任一步失败按异常流程处理，旧版保持在线。
+6. 新版本 chunk 以 `status="staging"` 写入向量数据库（默认 Milvus）；全部成功后，将同 `doc_id` 旧版 active chunk 置为 `archived`（作废归档，**不删除**），再将新版置为 `active`；任一步失败按异常流程处理，旧版保持在线。
 7. 输出入库报告：文档数、chunk 数、平均长度、策略分布、失败清单及原因。
 
 ### 4.2 用户问答主流程
@@ -104,7 +105,7 @@
 
 ### 4.3 关键异常流程
 
-下表 E1–E19 为全局异常与降级流程，各功能共用，均为验收对象（验收要求见 7.8/7.6）。
+下表 E1–E21 为全局异常与降级流程，各功能共用，均为验收对象（验收要求见 7.8/7.6）。
 
 | # | 场景 | 期望行为 | 归属 |
 |---|---|---|---|
@@ -127,13 +128,16 @@
 | E17 | manifest 校验失败（缺字段、ACL 缺失、角色/部门不在 users.yaml、同 doc_id 多个 active、supersedes 无效） | 整批校验不通过，不写索引，报具体文件与字段 | F2 / F11 |
 | E18 | 入库：新版本写入或切换失败 | 新 chunk 处于 `staging` 不可检索；旧版 `active` 不受影响；重跑幂等清理残留；同一 doc_id 由 CLI 文件锁串行 | F2 |
 | E19 | 请求受限文档 / 无权 PDF / 不存在的文件 | 问答与“无依据”一致，不暴露受限文档存在；PDF 接口返回 403/404（不泄露存在性） | F6 / F11 |
+| E20 | 文档上传 / 审核 / 版本冲突 | 非上传角色或非本部门 → 403 `UPLOAD_FORBIDDEN`；版本号为空 → 400 `UPLOAD_INVALID`；版本号已存在且文件内容不同 → 409 `VERSION_CONFLICT`（不覆盖）；版本号低于现行版 → 409 `VERSION_TOO_LOW`；同一文档已有待审核记录 → 409 `PENDING_EXISTS`；非本部门 `DEPT_HEAD` 或上传人自审 → 403 `REVIEW_FORBIDDEN`；审核通过后入库失败 → 回滚 manifest，旧版保持在线 | F11 / F2 |
+| E21 | 无权查看历史版本 / 旧版 PDF | `OPERATOR`、`FUNC` 询问“旧版/历史版本/已作废”时，不检索 `archived`，走兜底提示“当前账号无权查看历史版本”（`HISTORY_FORBIDDEN`），不暴露旧版存在；历史版本 PDF 接口返回 403 | F11 / F6 |
 
 【此处需要一张异常降级路径图的流程图，用于表达 HyDE 超时、Rerank 失败、腾讯云 Embedding/VectorDB/LLM 不可用、引用校验失败、版本切换失败时的系统行为】
 
 ### 4.4 状态流转概述
 
-- 文档版本状态（manifest）：待入库 → 现行（active）；新版本导入成功切换后，旧版本 → 作废（归档，不参与检索）。新版本导入过程中：staging（未激活）→ 切换后 active。
-- chunk 状态（向量数据库 VectorDB，回退 Milvus 时相同）：`staging`（导入中，不可检索）→ `active`（现行，可检索）；旧版 chunk 在切换时删除；检索只命中 `active`。
+- 文档版本状态：上传生成待审核记录 `pending_review`（未进 manifest/索引，可驳回 `rejected`）→ 审核通过并导入后 `active`（manifest 中为 `现行`，可检索）→ 被新版本替代后 `archived`（manifest 中为 `作废`，归档保留，仅受控历史查询可检索）。
+- chunk 状态：`staging`（导入中/待激活，不可检索）→ `active`（现行，可检索）→ `archived`（作废归档，仅历史查询可检索）；默认检索过滤 `status == "active"`；历史查询（自动识别历史意图 + 有权限）过滤 `status == "archived"`；版本切换只归档不删除旧 chunk。
+- 上传记录状态（待审核区）：`pending_review`（待审核）→ `approved`（通过并发布）或 `rejected`（驳回，记录原因）。
 - 问答输出状态：正常回答（含引用）/ 兜底回答（未找到依据 + 方向参考）/ 系统错误（检索或生成服务不可用，SSE `ERROR`）。三者话术与样式严格区分。
 - 流式事件：`DELTA`（增量）→ `FINAL`（含 `citations`）/ `ERROR`（异常终止）。
 - 会话与登录态：登录 → token 有效（默认 8h，可配置）→ 过期 / 退出 / 改密后需重新登录；角色与部门每轮从 `users.yaml` 实时读取。
@@ -195,11 +199,11 @@
 
 ##### 页面说明
 
-- 涉及页面：无页面，以文件配置为准；配置校验结果输出到入库报告。
+- 涉及页面：文档上传与审核管理页（5.3.3，审核通过后自动更新 manifest）；文件配置人工修改时以入库报告/校验输出为准。
 
 ##### 业务规则
 
-- 同一 `doc_id` 仅允许一个现行版本；`version` 为同一 `doc_id` 内唯一的非空字符串（≤ 32 字符）；`effective_date` 格式 `YYYY-MM-DD`；`supersedes` 为被本版本替代的版本号（同一 `doc_id` 下的既有版本号，或留空）；**ACL 必填**（全员可读填 `allowed_roles: [ALL]`）；角色/部门值必须在 `users.yaml` 中存在。
+- 同一 `doc_id` 仅允许一个现行版本；`version` 为同一 `doc_id` 内唯一的**非空**字符串（≤ 32 字符，空字符串/纯空白一律校验失败）；同一 `(doc_id, version)` 已存在且上传文件 SHA-256 不同时拒绝（同版本不覆盖），文件完全相同则幂等跳过；`effective_date` 格式 `YYYY-MM-DD`；`supersedes` 为被本版本替代的版本号（同一 `doc_id` 下的既有版本号，或留空）；**ACL 必填**（全员可读填 `allowed_roles: [ALL]`）；角色/部门值必须在 `users.yaml` 中存在。
 - `contact` 只填合成岗位名或合成联系人标识，不得填写真实个人手机号等个人信息；`category` 用于文档标识与评测分组。
 - 校验失败整批不通过、不写索引，报具体文件与字段（4.3 E17）。
 - 受限文档示例：合成的《薪酬管理制度》，`allowed_roles: [HR, MANAGER]`。
@@ -336,6 +340,25 @@
 - 用假节点替换重排器时无需修改其他节点（测试验证）；任一节点异常均有降级或明确报错，不得静默失败。
 - 新增 / 替换节点不得改动其他节点代码；各节点契约见附录 A（§11）。
 
+#### 5.2.8 历史版本受控查询（作废版本，自动识别意图）
+
+##### 功能描述
+
+- 默认检索只查 `status == "active"` 的现行版本；当问题中出现历史版本意图（如“旧版 / 旧版本 / 上一版 / 历史版本 / 已作废 / 作废版本 / 1.0 版 / v1.0 / 以前怎么规定”等）时，由查询理解节点自动识别（`history_intent=true`，不提供页面开关或额外命令参数）。
+- 有历史查看权限且通过文档 ACL 时，检索与重排范围改为 `status == "archived"` 的归档版本（同一过滤表达式同时包含 ACL 与可选型号）；无权限时按 E21 走兜底，不检索归档版本。
+- 历史版本答案必须显著标注：首行声明“以下内容来自已作废版本，仅供追溯，不得作为现行操作依据”，并保留版本号引用（如 `[贴片机作业标准 1.0 · 第3页]`）；不得与现行版片段混在同一条回答中。
+
+##### 页面说明
+
+- 涉及页面：问答对话页（5.3.2）；历史版本答案使用醒目的“已作废”提示样式，引用卡片展示旧版本号。
+
+##### 业务规则
+
+- 历史查询权限角色：`ENGINEER`（设备工程师）、`PROCESS`（工艺工程师）、`DEPT_HEAD`（部门负责人）、`HR`、`MANAGER`；`OPERATOR`（技术员/操作工）、`FUNC`（职能员工）**不可**查询历史版本；角色可通过环境变量 `HISTORY_VIEW_ROLES` 配置。
+- 历史版本同样受文档 ACL 约束（如《薪酬管理制度》旧版仍只 `HR / MANAGER` 可访问）；检索前过滤：`status == "archived"` AND ACL AND（可选型号）。
+- 旧版本 PDF 访问走鉴权接口（`/files/{doc_id}?version=<版本号>` + ticket），仅具备历史权限且通过 ACL 的用户可打开；其他用户 403。
+- 生成约束：只依据归档重排片段作答；无依据时仍走兜底。
+
 ### 5.3 单页对话界面（用户端）
 
 #### 5.3.1 登录页
@@ -383,6 +406,28 @@
 
 【此处需要一张兜底回答态原型图，用于表达“结论”与“方向参考”分区及“仅供参考，非结论”标注样式】
 
+#### 5.3.3 文档上传与审核管理页（轻量管理页）【F11、F2】
+
+##### 功能描述
+
+- 新增单页管理页 `web/pages/admin.html`（复用 `/login` 获取的 JWT），提供两个区块：
+  1. **上传**：选择 PDF 文件并提交；自动从文件名识别 `doc_id` 与版本号（命名规范 `<doc_id>-v<version>.pdf`，识别失败时可手工填写 `doc_id` / `version`）；新文档需填写标题、类别、ACL、设备型号等元数据，已存在文档的新版本默认继承旧版元数据。
+  2. **待审核列表（部门负责人）**：仅显示**本部门**待审核记录；可查看文件信息/新旧版本号，点击「通过并发布」或「驳回（填原因）」；上传人本人不可审核自己上传的记录（上传人 ≠ 审核人）。
+- 上传后生成待审核记录（状态 `pending_review`），**不写 manifest、不进向量库、不可检索**；审核通过后自动：保存 PDF 到 `data/raw/<doc_id>/<doc_id>-v<version>.pdf` → 更新 manifest（旧版 `现行 → 作废`，新版 `现行`、`supersedes=旧版本号`，生效日期默认当天或表单填写）→ 入库（staging → 旧 active 归档 `archived` → 新 active）→ 记录审核日志；入库失败回滚 manifest，旧版保持在线。
+
+##### 页面说明
+
+- 登录后进入 `/admin.html`；非上传角色/非审核角色不显示对应区块；审核列表只展示本部门记录。
+
+##### 业务规则
+
+- **上传权限**：`ENGINEER / PROCESS / FUNC / HR / DEPT_HEAD`，且只能上传**本部门**文档（新文档的归属部门 = 上传人部门；已有文档的新版本要求文档 `department` = 上传人部门）；`OPERATOR`、`MANAGER` 不可上传；非上传角色 403。
+- **审核权限**：`DEPT_HEAD` 且 `用户部门 == 文档部门`，且 `审核人 user_id != 上传人 user_id`；否则 403。
+- **版本自动识别与比较**：从文件名/表单取 `doc_id` 与 `version`；版本按数字段比较（如 2.0 > 1.0、1.10 > 1.9）；高于现行版 → 生成待审核记录；与现存版本相同：文件 SHA-256 相同 → 幂等跳过并提示“已存在相同版本”，文件不同 → 拒绝（同版本不覆盖）；低于现行版 → 拒绝；同一文档已有待审核记录 → 拒绝重复提交。
+- **版本候选自动提取（v0.18 方案 B）**：上传选择文件后先调用 `POST /uploads/preview`，系统自动识别候选并预填表单：① 文件名（`<doc_id>-v<version>.pdf` 等）；② PDF 封面/前 3 页文字：`文件编号/受控编号`（匹配已有 `doc_id` 或作为 doc_id 候选）、`版本号/版本/版次/修订号/Rev/Revision/Ver/Version`（数字点如 2.0/V2.0、`第X版` 映射为 X.0、字母版次如 `Rev.B` 只记 `version_label` 需人工填数字版本）、`生效日期/实施日期/发布日期`、封面第一行标题（与已有现行文档标题规范化相似度 ≥ 0.75 时提示匹配候选，不自动合并）；③ 识别不到版本号时输入框留空并提示必填，提交由上传人手工填写（来源 `manual`）；识别结果提示来源，人工可修改覆盖，禁止自动生成假版本。
+- **版本审计字段**：上传记录与 manifest 可选记录 `version_label`（原文件版本写法，如 `Rev.B`/`第2版`）与 `version_source`（`filename` / `pdf_cover` / `manual`），引用展示仍以规范 `version` 为准。
+- 审核通过失败、驳回、重复提交的异常按 E20 处理。
+
 ### 5.4 权限、多轮与评测支撑
 
 #### 5.4.1 权限与部门隔离（重点）【F11】
@@ -409,7 +454,17 @@
   - 多轮历史：按 `(user_id, session_id)` 存取；每轮按当前身份重新过滤，历史内容不作为越权依据；切换用户/角色后下一轮立即生效。
   - 缓存：不设跨用户共享的答案或检索缓存（SSE 队列按 session 隔离）。
 - 数据红线：员工个人薪资明细、个人信息永不入库；测试语料只放合成脱敏的受限文档（如《薪酬管理制度》`allowed_roles: [HR, MANAGER]`）。
+- 动作权限矩阵（角色 + 部门 + 文档 ACL 共同约束）：
+
+| 动作 | 允许角色 / 条件 |
+|---|---|
+| 查看现行版（问答/引用/原 PDF） | 所有登录用户，但必须通过文档 ACL |
+| 查看历史版本（`archived`） | `ENGINEER`、`PROCESS`、`DEPT_HEAD`、`HR`、`MANAGER`，且通过文档 ACL；`OPERATOR`、`FUNC` 不可（E21） |
+| 上传文档 / 新版本 | `ENGINEER`、`PROCESS`、`FUNC`、`HR`、`DEPT_HEAD`，且文档归属部门 = 上传人部门；`OPERATOR`、`MANAGER` 不可 |
+| 审核发布 / 驳回 | 同部门 `DEPT_HEAD`，且上传人 ≠ 审核人 |
+
 - 越权测试题 ≥ 15 题（含直接问、换关键词、要求总结/列举/翻译、多轮套话、伪造 session_id、直接访问 PDF 链接），由 HR 用户与非 HR 用户对照验证，泄露率必须为 0。
+- 历史版本与审核权限测试：`OPERATOR` / `FUNC` 问旧版 → 兜底“当前账号无权查看历史版本”且不出现旧版内容；`ENGINEER` / `PROCESS` 问旧版 → 返回归档片段并带“已作废”声明；`OPERATOR` 访问旧版 PDF → 403；非本部门 `DEPT_HEAD` 审核他部门上传 → 403；上传人审核自己上传 → 403。
 - 详细设计见附录 A 11.8。
 
 #### 5.4.2 多轮对话【F12】
@@ -435,10 +490,11 @@
 ##### 功能描述
 
 - 测试集 70–100 题，6 个必测类别各 ≥ 10 题：单文档事实、故障排查语义题（口语化现象描述）、旧版陷阱、无答案、越权题、多轮指代题；字段见 7.6。（扫描件/OCR 类题随 OCR 后期迭代再启用。）
-- 一条命令输出：RAGAS 指标 + 自定义指标 + 消融对比报告 + 异常用例（E1–E19）集成测试记录。
+- 一条命令输出：RAGAS 指标 + 自定义指标 + 消融对比报告 + 异常用例（E1–E21）集成测试记录。
 - 验收门槛 = RAGAS `faithfulness`、`answer_relevancy`（仅在**可回答题**子集上计算）+ 自定义指标；RAGAS `context_precision` / `context_recall` 仅报告作诊断，不计入门槛。
 - RAGAS 的裁判 LLM 与 Embedding 均可配置：裁判 LLM 走腾讯云混元 API（尽量与生成模型不同）；`answer_relevancy` 所需 Embedding 走腾讯云 Embedding API，并在报告中记录，不使用默认 OpenAI、不再使用本地 BGE-M3。
 - 多轮题按 `history` 依次在同一会话中发送前置对话，再发送 `question`，走真实的多轮历史链路。
+- 历史版本权限用例（新增）：角色为 `OPERATOR`/`FUNC` 的历史意图问题应兜底且无旧版内容；`ENGINEER`/`PROCESS` 的历史意图问题应命中 `archived` 片段并带“已作废”声明；`OPERATOR` 访问旧版 PDF 返回 403。
 
 ##### 页面说明
 
@@ -504,7 +560,7 @@
 
 ### 6.4 可靠性
 
-- 跨组件异常按 4.3 E1–E19 统一降级或明确报错，不得静默失败；HyDE、Rerank、历史读取均支持降级，检索 / 生成服务不可用给出明确系统错误话术。
+- 跨组件异常按 4.3 E1–E21 统一降级或明确报错，不得静默失败；HyDE、Rerank、历史读取均支持降级，检索 / 生成服务不可用给出明确系统错误话术。
 - 入库版本切换采用 `staging → active` 两阶段：新版本全部写入成功后才删除旧版并激活；任一步失败旧版保持在线，重跑幂等清理残留；同一 `doc_id` 由 CLI 文件锁串行。
 - 生成 LLM 首包前失败重试 1 次；本地 PDF 解析失败、Embedding API 单批失败重试 1 次；其余不自动重试，直接降级或报错。
 - 客户端中途断开不影响后台任务完成与历史落库；SSE 队列在任务结束后清理。
@@ -604,7 +660,7 @@
 - 测试集 70–100 题，字段：`id / question / category / answerable / gold_doc / gold_version / gold_page / gold_answer / reference / user_id / role`，多轮题增加 `history`（前置对话）与 `gold_rewritten_query`（人工金标改写）；**6 个必测类别各 ≥ 10 题**：单文档事实、故障排查语义题（口语化现象描述）、旧版陷阱、无答案、越权题、多轮指代题。（跨文档综合题（P1）与扫描件/OCR 题（随 OCR 后期迭代）不计入门槛。）
 - 一条命令输出报告：RAGAS（faithfulness、answer_relevancy、context_precision、context_recall，仅在可回答题子集计算）+ Recall@5 / Recall@20 / nDCG@5 + 引用正确率 + 错误置信回答率 + 兜底合格率 / 方向给出率 + 越权泄露率 + 多轮指代改写正确率 + 首字 / 总延迟 p50 / p90（口径见 7.9）。
 - 至少 4 组消融对比：仅稠密 / 稠密+稀疏 / +HyDE / +Rerank。
-- 4.3 异常用例（E1–E19）纳入集成测试并输出通过 / 失败记录。
+- 4.3 异常用例（E1–E21）纳入集成测试并输出通过 / 失败记录。
 - 报告记录所用模型、参数、阈值与配置快照，结果可复现；RAGAS 裁判 LLM、裁判 Embedding 与生成模型（裁判尽量不同）均记录；多轮题按 `history` 逐轮发送并在同一会话执行。
 
 ### 7.7 部署验收（F10）
@@ -614,9 +670,9 @@
 - 云上实测满足延迟验收线（不以本机结果代替）；安全组限制来源 IP，CORS 仅允许站点域名，仓库无任何密钥（`TENCENTCLOUD_SECRET_ID/KEY`、VectorDB 凭证、混元 API Key 均走环境变量）。
 - 产出部署说明与资源 / 费用估算（CPU 实例规格、腾讯云托管服务开通清单、按量 / 包月与月度预估：VectorDB / Embedding / RunRerank / 混元 / CPU CVM）。
 
-### 7.8 异常流程验收（E1–E19）
+### 7.8 异常流程验收（E1–E21）
 
-- 按 4.3 表 E1–E19 逐条验证，集成测试输出每条通过 / 失败记录；F9 评测报告附验证结果。
+- 按 4.3 表 E1–E21 逐条验证，集成测试输出每条通过 / 失败记录；F9 评测报告附验证结果。
 
 ### 7.9 验收口径与总体验收指标
 
@@ -634,7 +690,9 @@
 | 越权泄露（含多轮套话、兜底、引用、原文件链接） | 0 |
 | 多轮指代改写正确率 | ≥ 80% |
 | 首字 / 完整延迟（p90，≤ 2 并发，云上实测） | ≤ 5s / ≤ 15s |
-| 异常流程 | 4.3 E1–E19 全部验证通过 |
+| 文档上传与审核（新增） | 上传 → 待审核 → 同部门负责人审核（上传人≠审核人）→ 自动更新 manifest 并发布；同版本不覆盖；版本号非空校验生效 |
+| 受控历史版本（新增） | 历史意图自动识别；`ENGINEER/PROCESS/DEPT_HEAD/HR/MANAGER` 可查归档旧版并带“已作废”声明；`OPERATOR/FUNC` 不可查且不泄露；旧版 PDF 同权限 |
+| 异常流程 | 4.3 E1–E21 全部验证通过 |
 | 复现性 | 入库 → 启动 → 登录 → 问答 → 评测一条命令可复现，附消融报告 |
 
 **指标定义（验收口径）**
@@ -654,7 +712,8 @@
 
 ### 8.1 本期必做
 
-- 知识入库：文档解析（本地 PyMuPDF，仅文本型 PDF，无 OCR）、多策略切片（结构感知 + 递归）、manifest 版本/权限元数据、腾讯云 Embedding API + BM25 向量化、staging → 切换入库（腾讯云 VectorDB，回退 Milvus）、入库报告（F1、F2）。
+- 知识入库：文档解析（本地 PyMuPDF，仅文本型 PDF，无 OCR）、多策略切片（结构感知 + 递归）、manifest 版本/权限元数据与版本号非空/唯一校验、腾讯云 Embedding API + BM25 向量化、staging → 旧版归档 archived → 新版 active、入库报告（F1、F2）。
+- 文档管理：轻量管理页（上传 → 待审核 → 同部门负责人审核发布/驳回，上传人≠审核人）、版本自动识别与比较、同版本不覆盖、审核日志；受控历史版本查询（自动识别历史意图，按角色 + ACL 限制）。（F11、F2）
 - 问答链路：查询理解与多轮改写、可选设备型号过滤、多路召回（稠密 + BM25 稀疏 × 原查询 / HyDE）、RRF 20 条候选、知识引擎 RunRerank top 5、证据判定、引用式流式生成、无依据兜底（F3–F6）。
 - 用户端：登录页、单页问答对话页（引用卡片、兜底分区、耗时调试视图）、多轮对话（F7、F12）。
 - 权限：JWT 登录、文档级 ACL、检索前过滤、全链路同权限、越权测试（F11）。
@@ -671,7 +730,7 @@
 - 与企业 SSO / LDAP / 企业微信集成。
 - 段落级 / 字段级权限。
 - PDF 内表格结构化解析、Excel（xlsx 等）表格文件解析。
-- 自动版本识别、文档自动同步。
+- 与外部 PLM/文控系统的自动同步（本期自动版本识别仅限上传时的文件名/表单）。
 - 反馈、工单、统计后台。
 
 ### 8.3 不纳入本期
@@ -701,6 +760,8 @@
 - Rerank：知识引擎 `RunRerank` 返回原始分（可为负），阈值以原始分标定；Query+Docs 总长 ≤ 2000 字符，候选文本截断后送打分。
 - 骨架“商品名短路”逻辑：改为可选设备型号过滤，未识别型号不短路，全库检索现行版。
 - 表格文件（xlsx）本期不解析；PDF 内表格仅文本化；OCR 本期不做（后期迭代）。
+- 角色与权限（v0.17）：新增 `PROCESS`（工艺工程师）、`DEPT_HEAD`（部门负责人/审核人）；上传角色为 `ENGINEER/PROCESS/FUNC/HR/DEPT_HEAD` 且限本部门，审核人 = 同部门 `DEPT_HEAD` 且上传人 ≠ 审核人；历史版本可查角色为 `ENGINEER/PROCESS/DEPT_HEAD/HR/MANAGER`（`OPERATOR/FUNC` 不可查，受文档 ACL 约束）。
+- 版本流转（v0.17）：上传 → `pending_review` → 审核通过发布 → `active` → 被替代后 `archived`（旧 chunk 归档不删除）；历史查询自动识别问题中的旧版意图；同版本重传不覆盖（内容相同幂等跳过，内容不同拒绝）；版本号强制非空且同文档唯一；保留幂等写入/清理机制。
 - 测试语料只用中文（简体）**文本型 PDF** 合成脱敏文档（12 份，9 个 doc_id），**不使用英文语料**；公开 2 份 OCR 文档（`PUB-001/002`，无文字层）本批暂不使用，OCR 后期迭代再启用；受限文档示例为合成的《薪酬管理制度》（HR / MANAGER 可读）。
 
 ## 10. 建议补充的图片清单
@@ -768,7 +829,7 @@
 | `doc_id` | VARCHAR(64) | 逻辑文档 ID（同一文档的多个版本共用） |
 | `file_title` | VARCHAR(200) | 展示名，用于引用 `[文档名 版本 · 第X页]` |
 | `doc_version` | VARCHAR(32) | 版本号 |
-| `status` | VARCHAR(16) | `staging`（导入中，不可检索）/ `active`（现行，可检索）；检索只过滤 `status = "active"` |
+| `status` | VARCHAR(16) | `staging`（导入中，不可检索）/ `active`（现行，可检索）/ `archived`（作废归档，仅受控历史查询可检索）；默认检索过滤 `status == "active"`，历史查询（自动识别意图 + 有权限）过滤 `status == "archived"` |
 | `effective_date` | VARCHAR(16) | 生效日期 |
 | `page` / `page_end` | INT32 | 起始 / 结束页（引用页码） |
 | `section_title` / `parent_title` | VARCHAR(300) | 章节标题与父标题 |
@@ -782,7 +843,7 @@
 
 > 父子块（`parent_chunk_id`）为 P1 字段，v2 不建；`superseded` 旧版 chunk 在切换时直接删除，不在索引中保留；manifest 中保留“作废”记录用于审计。VectorDB 字段类型与数组包含过滤语法以控制台/官方 SDK 为准，T1.3 必须在真实实例上验证 `status` 等值过滤与 `acl_roles` / `acl_departments` / `equipment_model` 数组包含过滤；不支持则按 `VECTOR_STORE=milvus` 回退 Milvus（`VARCHAR` / `ARRAY<VARCHAR>` / `ARRAY_CONTAINS`）。
 
-**manifest `manifests/docs.yaml`**：`doc_id, title, version, status（现行 / 作废）, effective_date, supersedes, equipment_model[], department, contact, category（sop / fault / regulation）, allowed_roles[], allowed_departments[], file_path, source`。约束：同一 `doc_id` 只能有一个现行版本；**ACL 必填**（全员可读写 `allowed_roles: [ALL]`）；角色/部门值必须在 `config/users.yaml` 中出现；受限文档示例：《薪酬管理制度》`allowed_roles: [HR, MANAGER]`。
+**manifest `manifests/docs.yaml`**：`doc_id, title, version, status（现行 / 作废）, effective_date, supersedes, equipment_model[], department, contact, category（sop / fault / regulation）, allowed_roles[], allowed_departments[], file_path, source`，可选审计字段 `version_label`（原文件版本写法）、`version_source`（filename / pdf_cover / manual）。约束：同一 `doc_id` 只能有一个现行版本；**ACL 必填**（全员可读写 `allowed_roles: [ALL]`）；角色/部门值必须在 `config/users.yaml` 中出现；受限文档示例：《薪酬管理制度》`allowed_roles: [HR, MANAGER]`。
 
 **用户表 `config/users.yaml`**：`user_id, name, department, roles[], password_hash`。示例角色：`ENGINEER`（设备/工艺工程师）、`OPERATOR`（一线操作员）、`FUNC`（职能部门员工）、`HR`、`MANAGER`、`ALL`（系统内置，所有登录用户隐含拥有）。
 
@@ -790,8 +851,8 @@
 
 - **保留**：`config/ processor/ utils/ web/ tool/ test/` 目录与节点模板；SSE、任务状态、MongoDB 历史工具复用；`import_service.py` / `import.html` 代码保留但不部署。
 - **新增**：`manifests/docs.yaml`、`config/users.yaml`、`config/vector_store_config.py`、`config/parser_config.py`、`processor/common/vector_store/`（`base.py` / `tencent_vectordb_store.py` / `milvus_store.py`）、`utils/tencent_cloud_utils.py`、`eval/`（`testset.jsonl`、评测脚本、报告输出）、`deploy/Dockerfile.api` + `deploy/docker-compose.yml` + `deploy/README.md`、鉴权中间件/登录接口、CLI 入库入口；`requirements.txt` / `requirements-dev.txt`。
-- **路由与鉴权范围**：公开 `/login`、`/chat.html`、`/healthz`；需登录 `POST /session`、`/query`、`/stream/{session_id}`、`/history/{session_id}`、`/files/{doc_id}`（原 PDF 预览/下载）、`POST /files/{doc_id}/ticket`（返回 300s 短期签名 URL）。
-- **配置（`.env`）**：`OPENAI_API_BASE / OPENAI_API_KEY / LLM_DEFAULT_MODEL / LLM_DEFAULT_TEMPERATURE / LLM_REASONING_EFFORT=none`（混元/TokenHub OpenAI 兼容端点；none 关闭思考链）；腾讯云凭证 `TENCENTCLOUD_SECRET_ID / TENCENTCLOUD_SECRET_KEY / TENCENTCLOUD_REGION=ap-guangzhou`（知识引擎 RunRerank）；解析 `PDF_PARSER=pymupdf / PARSE_TIMEOUT=120 / PARSE_MAX_RETRY=1 / PARSE_MIN_TEXT_CHARS=20`；Embedding `EMBEDDING_API_BASE=https://api.hunyuan.cloud.tencent.com/v1 / EMBEDDING_API_KEY（可复用 OPENAI_API_KEY） / EMBEDDING_MODEL=hunyuan-embedding / EMBEDDING_DIM=1024 / EMBEDDING_BATCH_SIZE=8 / EMBEDDING_TIMEOUT=10`（TokenHub 备选：BASE=`https://tokenhub.tencentmaas.com/v1`、MODEL=`kinfra-text-embedding-0.6b`）；Rerank `RERANK_REGION=ap-guangzhou / RERANK_MODEL=lke-reranker-base / RERANK_TIMEOUT=1.5 / RERANK_MAX_TOTAL_CHARS=2000 / RERANK_SCORE_THRESHOLD（原始分标定） / RERANK_TOP_N=5 / RERANK_CLIFF_ENABLED=false`；向量库 `VECTOR_STORE=tencent_vectordb / VECTORDB_URL / VECTORDB_USERNAME / VECTORDB_KEY / VECTORDB_DATABASE=kb / VECTORDB_COLLECTION=kb_chunks_v2`（回退 `MILVUS_URL / CHUNKS_COLLECTION=kb_chunks_v2`）；其余沿用：`REWRITE_TIMEOUT=1.5`、`LLM_FIRST_TOKEN_TIMEOUT=10`、`MAX_QUESTION_CHARS=1000`、`LOGIN_MAX_FAILS=5`、`LOGIN_LOCK_SECONDS=60`、`ENABLE_HISTORY=true`、`HISTORY_WINDOW=10`、`AUTH_SECRET`、`TOKEN_TTL=8h`、`ENABLE_SPARSE=true`、`ENABLE_HYDE=true`、`ENABLE_RERANK=true`、`HYDE_TIMEOUT=4.0`、`HYBRID_WEIGHTS=0.8,0.2`、`ENABLE_IMAGE_CAPTION=false`、`ENABLE_WEB_SEARCH=false`、`TOP_K_DENSE=20`、`TOP_K_SPARSE=20`、`RRF_CANDIDATES=20`、`MONGO_URL / MONGO_DB_NAME`。不再使用 `BGE_* / MINERU_* / RERANK_BASE_URL / OCR_* / COS_*`。
+- **路由与鉴权范围**：公开 `/login`、`/chat.html`、`/healthz`；需登录 `POST /session`、`/query`、`/stream/{session_id}`、`/history/{session_id}`、`/files/{doc_id}`（原 PDF 预览/下载，可选 `?version=<版本>`）、`POST /files/{doc_id}/ticket`（返回 300s 短期签名 URL）；**新增管理页**：`GET /admin.html`（登录后使用）、`POST /uploads/preview`（上传前自动识别 doc_id/版本号/标题/生效日期候选并返回提示）、`POST /uploads`（上传 PDF，自动/表单识别 doc_id 与版本，识别不到版本必须手工填写，生成待审核记录）、`GET /reviews/pending`（本部门待审核列表）、`POST /reviews/{upload_id}/approve`、`POST /reviews/{upload_id}/reject`（仅同部门 `DEPT_HEAD` 且上传人≠审核人）。
+- **配置（`.env`）**：`OPENAI_API_BASE / OPENAI_API_KEY / LLM_DEFAULT_MODEL / LLM_DEFAULT_TEMPERATURE / LLM_REASONING_EFFORT=none`（混元/TokenHub OpenAI 兼容端点；none 关闭思考链）；腾讯云凭证 `TENCENTCLOUD_SECRET_ID / TENCENTCLOUD_SECRET_KEY / TENCENTCLOUD_REGION=ap-guangzhou`（知识引擎 RunRerank）；解析 `PDF_PARSER=pymupdf / PARSE_TIMEOUT=120 / PARSE_MAX_RETRY=1 / PARSE_MIN_TEXT_CHARS=20`；Embedding `EMBEDDING_API_BASE=https://api.hunyuan.cloud.tencent.com/v1 / EMBEDDING_API_KEY（可复用 OPENAI_API_KEY） / EMBEDDING_MODEL=hunyuan-embedding / EMBEDDING_DIM=1024 / EMBEDDING_BATCH_SIZE=8 / EMBEDDING_TIMEOUT=10`（TokenHub 备选：BASE=`https://tokenhub.tencentmaas.com/v1`、MODEL=`kinfra-text-embedding-0.6b`）；Rerank `RERANK_REGION=ap-guangzhou / RERANK_MODEL=lke-reranker-base / RERANK_TIMEOUT=1.5 / RERANK_MAX_TOTAL_CHARS=2000 / RERANK_SCORE_THRESHOLD（原始分标定） / RERANK_TOP_N=5 / RERANK_CLIFF_ENABLED=false`；向量库 `VECTOR_STORE=tencent_vectordb / VECTORDB_URL / VECTORDB_USERNAME / VECTORDB_KEY / VECTORDB_DATABASE=kb / VECTORDB_COLLECTION=kb_chunks_v2`（回退 `MILVUS_URL / CHUNKS_COLLECTION=kb_chunks_v2`）；权限与审核配置：`UPLOAD_ROLES=ENGINEER,PROCESS,FUNC,HR,DEPT_HEAD`、`REVIEW_ROLES=DEPT_HEAD`、`HISTORY_VIEW_ROLES=ENGINEER,PROCESS,DEPT_HEAD,HR,MANAGER`；其余沿用：`REWRITE_TIMEOUT=1.5`、`LLM_FIRST_TOKEN_TIMEOUT=10`、`MAX_QUESTION_CHARS=1000`、`LOGIN_MAX_FAILS=5`、`LOGIN_LOCK_SECONDS=60`、`ENABLE_HISTORY=true`、`HISTORY_WINDOW=10`、`AUTH_SECRET`、`TOKEN_TTL=8h`、`ENABLE_SPARSE=true`、`ENABLE_HYDE=true`、`ENABLE_RERANK=true`、`HYDE_TIMEOUT=4.0`、`HYBRID_WEIGHTS=0.8,0.2`、`ENABLE_IMAGE_CAPTION=false`、`ENABLE_WEB_SEARCH=false`、`TOP_K_DENSE=20`、`TOP_K_SPARSE=20`、`RRF_CANDIDATES=20`、`MONGO_URL / MONGO_DB_NAME`。不再使用 `BGE_* / MINERU_* / RERANK_BASE_URL / OCR_* / COS_*`。
 - **前端**：`chat.html` 增加登录入口、引用卡片区与兜底分区、耗时调试视图；“打开原 PDF 第 X 页”走鉴权接口（先 `POST /files/{doc_id}/ticket` 取短期 URL，再打开 `/files/{doc_id}?ticket=...#page=X`）；原 PDF 不放在公开静态目录。
 
 ### 11.6 腾讯云部署映射
@@ -841,12 +902,15 @@
    - 缓存：不设跨用户共享的答案或检索缓存（SSE 队列按 session 隔离）。
 4. **数据红线**：员工个人薪资明细、个人信息永不入库；测试语料只放合成脱敏的受限文档；入库前做 PII 正则扫描并记录。
 5. **测试**：越权测试题 ≥ 15 题（直接问、换关键词、要求总结/列举/翻译、多轮套话、提示词注入、伪造 session_id、直接访问 PDF 链接），由 HR 用户与非 HR 用户对照验证，泄露率必须为 0。
+6. **动作权限（角色 + 部门 + 文档 ACL，AND 约束）**：查看权限始终以文档 ACL 为准；动作权限：① 上传：角色 ∈ `UPLOAD_ROLES` 且文档部门 = 上传人部门（`OPERATOR`/`MANAGER` 不可）；② 审核发布/驳回：角色为 `DEPT_HEAD` 且部门相同且上传人 ≠ 审核人；③ 历史版本查询：`history_intent` 自动识别 + 角色 ∈ `HISTORY_VIEW_ROLES`（默认 `ENGINEER,PROCESS,DEPT_HEAD,HR,MANAGER`；`OPERATOR`/`FUNC` 不可）+ 文档 ACL，查 `status == "archived"`；无权走兜底“当前账号无权查看历史版本”（E21）；④ 原 PDF：现行版按文档 ACL；历史版本另需历史查看权限。
+7. **待审核区**：上传文件与待审核记录不放 manifest/向量库；存储于 `data/uploads/`，状态 `pending_review/approved/rejected`；审核通过后写 `data/raw/<doc_id>/<doc_id>-v<version>.pdf`、自动更新 manifest（旧版作废、新版现行、`supersedes`）并入库；失败回滚 manifest。审核日志记录 upload_id、上传人、审核人、时间、新旧版本与结果。
 
 ## 12. 附录 B：测试语料与评测集约定
 
 - **语料语言**：全部语料为**中文（简体）**文档；**不使用英文语料**。此前下载的英文文档（CUNY Plasma Asher SOP、IIT Bombay Raith 150 / RTP SOP、MIT 晶圆干燥机文档）不登记进 manifest、不参与入库，可从 `research/sources/` 忽略或删除。
 - **语料范围（本期）**：全部为**中文（简体）文本型 PDF**（有文字层，可被 PyMuPDF / `pdftotext` 抽取）；不使用英文语料；扫描件/无文字层 PDF、Excel 不作为本期语料。
 - **公开中文素材 2 份（本批暂不使用，OCR 后期迭代再启用）**：`PUB-001` 公开员工手册范本（chinastar1，492 页，PDF 文字层字体映射缺失）与 `PUB-002` 广东省生态环境厅《电子加速器作业指导书》所在附件（300 页，以图片为主）实测 `pdftotext` 提取中文 0 字符，属需 OCR 的图文/扫描类 → 原件保留在 `research/sources/` 并留档说明，不登记进 manifest、不入库；OCR 后期迭代上线后按届时规则启用（腾讯云 OCR 多模态文档解析、单文件 ≤ 300 页等）。可选的公开中文 SOP/操作规程仅网络可达时作补充，**不计入最低数量**。
+- **权限/历史版本评测补充（v0.17）**：新增历史版本权限用例（`OPERATOR/FUNC` 问旧版应兜底且不泄露；`ENGINEER/PROCESS` 问旧版应命中 `archived` 并带已作废声明；`OPERATOR` 访问旧版 PDF 返回 403）与上传/审核权限用例（非本部门上传 403、上传人自审 403、同版本不覆盖）；原 6 类必测类别与 75 题 `eval/testset.jsonl` 保持不变。
 - **合成中文语料 12 份**（9 个 doc_id，`SYN-001…SYN-009`，**全部为文本型 PDF**）“封测企业内部风格”文档：
   - **文本型 12 份**：`SYN-001` 贴片机作业标准（v1.0 作废 + v2.0 现行，版本对，v2.0 含“贴片机 E01 报警处理”章节）；`SYN-002` 焊线机作业标准（v1.0 + v2.0，版本对）；`SYN-003`《薪酬管理制度》（受限文档，`allowed_roles: [HR, MANAGER]`）；`SYN-004` 塑封机作业标准（v1.0 + v2.0，版本对，v2.0 的流程图以文字步骤描述）；`SYN-005` 测试设备故障排查手册（表格文本化）；`SYN-006` 洁净车间 / ESD 管理制度；`SYN-007` 设备点检与校准作业指导书（流程用文字步骤列出）；`SYN-008`《设备故障报修与升级流程》（流程/制度类）；`SYN-009`《培训与上岗资质管理制度》（制度类）。
   - 合计：**12 份文本型 PDF（9 个 doc_id）**；3 组新旧版本对（内容有实质差异）、1 份受限文档、≥ 2 个知识库完全不覆盖的话题（无答案题用）。所有合成文档照真实中文 SOP 结构写：文件编号、版本、生效日期、页码、责任部门、合成联系人标识、报警代码→原因→处理→升级；生成时保证中文文字层完整可被 PyMuPDF / `pdftotext` 抽取；并准备测试账号覆盖 ENGINEER / OPERATOR / FUNC / HR / MANAGER 角色。
@@ -854,6 +918,8 @@
 
 ## 13. 附录 C：修订记录
 
+- **v0.18（2026-12-22，上传版本候选自动提取·方案 B）**：针对企业上传资料标题/文件名常无版本号，新增自动提取候选 + 人工确认必填机制：`POST /uploads/preview` 读取文件名与 PDF 前 3 页（文件编号/版本号/版次/Rev/第X版/生效日期/标题）返回候选，管理页预填 doc_id/version/effective_date/title；`第2版` 映射 `2.0`，字母版次 `Rev.B` 仅记 `version_label` 需人工填数字版本；封面文件编号匹配 doc_id、标题规范化相似度 ≥0.75 提示匹配已有文档（不自动合并）；识别不到版本号时强制手工填写，禁止自动生成假版本；上传记录与 manifest 增加可选 `version_label / version_source` 审计字段。其余沿用 v0.17。同步 SPEC v1.9。
+- **v0.17（2026-12-22，权限与版本流程增强）**：新增角色 `PROCESS`（工艺工程师）、`DEPT_HEAD`（部门负责人/审核人）；新增轻量管理页 `admin.html`（上传 → `pending_review` → 同部门 `DEPT_HEAD` 审核发布/驳回，上传人 ≠ 审核人；上传角色 `ENGINEER/PROCESS/FUNC/HR/DEPT_HEAD` 限本部门，`OPERATOR/MANAGER` 不可上传）；文档/chunk 状态扩展为 `staging/active/archived`，新版本切换时旧版 `active → archived` 归档保留、不再删除；默认检索仍只查 `active`；新增历史版本受控查询（问题自动识别旧版意图，`ENGINEER/PROCESS/DEPT_HEAD/HR/MANAGER` 可查 `archived`，`OPERATOR/FUNC` 不可查并兜底，旧版 PDF 同权限）；版本号强制非空、同文档唯一，同版本重传不覆盖（内容相同幂等跳过、不同拒绝）；保留幂等写入与条件清理。新增异常 E20/E21；同步 SPEC v1.8、CLAUDE.md、users.yaml（新增合成账号）。
 - **v0.16（2026-12-21，LLM 关闭思考链与 HyDE 调优）**：实测 TokenHub `hy4-flash` 默认输出思考链（reasoning_content）导致 HyDE 超过 1.8s 超时降级、单次生成约 22s；新增 `LLM_REASONING_EFFORT`（默认 `none`，经 extra_body 传 `reasoning_effort=none`）关闭思考链，首字约 0.6s，生成节点降至约 2s；HyDE 提示词输出上限 300 字→120 字、`HYDE_TIMEOUT` 默认 1.8s→4.0s，HyDE 路恢复命中（route_b_hits>0）。同步 SPEC v1.7、CLAUDE.md、.env.example。
 - **v0.15（2026-12-21，向量库切换为 Milvus）**：腾讯云向量数据库 VectorDB 当前未开放，向量库由“默认 VectorDB、回退 Milvus”改为**当前主用腾讯云 CVM 自建 Milvus 3.0.x**（`VECTOR_STORE=milvus`，`deploy/milvus-compose.yml` 一键启动 etcd + 内置 MinIO + Milvus standalone，新写 `MilvusStore` 适配实现；显式主键、稠密 1024 COSINE + 稀疏 BM25 IP 混合检索、`ARRAY_CONTAINS` 数组 ACL/型号过滤、`WeightedRanker(norm_score=True)` 0.8/0.2）；`TencentVectorDBStore` 保留，VectorDB 开放后可切回并重建索引；正文涉及“默认 VectorDB / 回退 Milvus”的表述统一按本口径理解。同步工程落地：TokenHub OpenAI 兼容端点（Embedding `kinfra-text-embedding-0.6b` 1024 维、LLM `hy4-flash`）、`load_dotenv(override=True)`、Milvus 配置与 `MILVUS_URL` 写入 `.env.example`；同步 SPEC v1.6、CLAUDE.md。
 - **v0.14（2026-12-21，本期移除 OCR/扫描件与 COS）**：文档解析由“腾讯云 OCR 多模态文档解析 + COS 预签名”改为**本地 PyMuPDF 仅解析文本型 PDF（有文字层）**；扫描件/无文字层 PDF 拒绝并提示“暂不支持 OCR”（`SCANNED_PDF_UNSUPPORTED`）；**OCR（腾讯云 OCR 多模态文档解析）与 COS 列为后期迭代**。语料改为合成 12 份全部文本型 PDF（9 个 doc_id，`SYN-001…SYN-009`），公开 2 份 OCR 文档（`PUB-001/002`）本批暂不使用；7.1 验收改为“≥12 份中文文本型 PDF”并删除 OCR 命中率指标；测试集类别由 7 类改为 6 类各 ≥10 题（去掉扫描件/OCR 类）；同步 SPEC v1.5、CLAUDE.md、requirements.txt、.env.example。其余腾讯云托管接口（混元 LLM / Embedding API / tcvdb-text BM25 / 知识引擎 RunRerank / 腾讯云 VectorDB）与权限、引用、兜底、版本、评测保持不变。

@@ -26,3 +26,48 @@ users:
     department: 总经办                # 部门
     roles: [MANAGER]                  # 角色：部门管理人员
     password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_proc                    # 工艺部工艺工程师：可查历史版本、上传工艺文档
+    name: 孙工艺                      # 合成姓名
+    department: 工艺部                # 部门
+    roles: [PROCESS]                  # 角色：工艺工程师
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_eq                 # 设备部负责人（主）：审核设备部文档
+    name: 钱主管                      # 合成姓名
+    department: 设备部                # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_eq2                # 设备部负责人（副）：用于上传人≠审核人
+    name: 周主管                      # 合成姓名
+    department: 设备部                # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_pc                 # 工艺部负责人（主）
+    name: 吴主管                      # 合成姓名
+    department: 工艺部                # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_pc2                # 工艺部负责人（副）
+    name: 郑主管                      # 合成姓名
+    department: 工艺部                # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_pd                 # 生产部负责人（主）
+    name: 冯主管                      # 合成姓名
+    department: 生产部                # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_pd2                # 生产部负责人（副）
+    name: 褚主管                      # 合成姓名
+    department: 生产部                # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_hr                 # 人力资源部负责人（主）
+    name: 卫主管                      # 合成姓名
+    department: 人力资源部            # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345
+  - user_id: u_head_hr2                # 人力资源部负责人（副）
+    name: 蒋主管                      # 合成姓名
+    department: 人力资源部            # 部门
+    roles: [DEPT_HEAD]                # 角色：部门负责人
+    password_hash: "pbkdf2_sha256$120000$0ad79c0651df1b1cf88474dc349e1f88$9c32302c209ee508b653161a675db10ac0fae09e606e13de4902dd51f9398793"  # Test@12345

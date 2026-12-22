@@ -115,15 +115,25 @@ def insert_staging(store: VectorStore, chunks: list[Chunk], dense: list[list[flo
     return staged  # 返回 staging 状态的切片（供后续激活使用）
 
 
-def activate_version(store: VectorStore, doc_id: str, version: str, chunks: list[Chunk], dense: list[list[float]], sparse: list[dict[int, float]]) -> dict[str, int]:  # 切换：删同 doc_id 旧版本 → 当前版本置为 active
-    try:  # 第一步：删除同 doc_id 的非当前版本（旧版 + 残留 staging）
-        deleted = store.delete_doc(doc_id, keep_version=version)  # 保留当前版本 staging 行
-    except KBError:  # 业务错误透传
+def activate_version(store: VectorStore, doc_id: str, version: str, chunks: list[Chunk], dense: list[list[float]], sparse: list[dict[int, float]]) -> dict[str, int]:  # 切换：旧版归档 archived → 新版 active（不删除旧版，PRD v0.17）
+    try:  # 第一步：把同 doc_id 旧版本 active 行置为 archived（归档保留，可受控历史查询）
+        archived = store.archive_doc(doc_id, keep_version=version)  # 只归档 doc_version != 当前新版本 的 active 行
+    except KBError:  # 已是业务错误透传
         raise  # 直接抛
     except Exception as exc:  # 其他异常
-        raise KBError(INGEST_FAILED, f"删除旧版本失败：{exc}") from exc  # 包装 E18
+        raise KBError(INGEST_FAILED, f"归档旧版本失败：{exc}") from exc  # 包装 E18
+    stale_removed = 0  # 清理的同版本旧 active 残留（同版本重跑时 index 变少的旧片段）
+    try:  # 第二步：清理残留（幂等：删除 0 条也成功）
+        stale_filter = f'{store.eq_expr("doc_id", doc_id)} and status == "active" and doc_version == "{version}"'  # 同版本旧 active（新 staging 行已覆盖同主键，剩余为旧多余片段）
+        stale_removed = store.delete_rows(stale_filter)  # 清掉旧 active 同版本残留
+        staging_filter = f'{store.eq_expr("doc_id", doc_id)} and status == "staging" and doc_version != "{version}"'  # 其他版本失败残留 staging
+        store.delete_rows(staging_filter)  # 清理其他版本 staging 残留（重复执行删除 0 条）
+    except KBError:  # 业务错误透传
+        raise  # 直接抛
+    except Exception as exc:  # 清理失败
+        raise KBError(INGEST_FAILED, f"清理残留切片失败：{exc}") from exc  # 包装 E18
     active_chunks = [replace(c, status=CHUNK_STATUS_ACTIVE) for c in chunks]  # 当前版本置为 active
-    try:  # 第二步：用相同主键 upsert 为 active（覆盖 staging 行）
+    try:  # 第三步：用相同主键 upsert 为 active（覆盖 staging 行）
         activated = store.upsert_rows(active_chunks, dense, sparse)  # 按主键覆盖
     except KBError:  # 业务错误透传
         raise  # 直接抛
@@ -131,7 +141,7 @@ def activate_version(store: VectorStore, doc_id: str, version: str, chunks: list
         raise KBError(INGEST_FAILED, f"激活新版本失败：{exc}") from exc  # 包装 E18
     if activated != len(active_chunks):  # 条数校验
         raise KBError(INGEST_FAILED, f"激活条数不符：期望 {len(active_chunks)}，实际 {activated}")  # E18
-    return {"deleted_old": int(deleted), "activated": int(activated)}  # 返回统计
+    return {"archived_old": int(archived), "deleted_old": int(archived), "stale_removed": int(stale_removed), "activated": int(activated)}  # 返回统计（deleted_old 为兼容旧字段）
 
 
 # ==================== inspect-index ====================

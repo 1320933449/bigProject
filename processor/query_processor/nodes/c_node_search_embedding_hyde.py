@@ -41,7 +41,8 @@ class NodeSearchEmbeddingHyde(NodeBase):  # 路 B 召回节点
                 raise ValueError("HyDE 返回为空")  # 走降级
             # ===== 用「原问题 + 假设性文档」向量化并做同口径混合检索 =====
             store = get_vector_store()  # 向量库实现
-            filter_expr = build_filter_expr(user, qu.filter_models, store.kind)  # 与路 A 相同的权限/状态/型号过滤
+            status_scope = str(state.get("retrieval_status") or "active")  # 与路 A 相同的检索状态（active/archived）
+            filter_expr = build_filter_expr(user, qu.filter_models, store.kind, status=status_scope)  # 与路 A 相同的状态/权限/型号过滤
             emb = embed_query(query_text + "\n" + hyde_doc)  # 拼接后向量化（dense + BM25 encode_queries）
             dense, sparse = emb["dense"][0], emb["sparse"][0]  # 取出向量
             if cfg.enable_sparse:  # 混合检索

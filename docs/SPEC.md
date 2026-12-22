@@ -2,13 +2,13 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | v1.7（2026-12-21，LLM 关闭思考链与 HyDE 调优：`LLM_REASONING_EFFORT=none`，`HYDE_TIMEOUT=4.0s`；向量库为腾讯云 CVM 自建 Milvus，VectorDB 后期可选） |
-| 依据 | [docs/PRD.md](PRD.md) v0.16（需求与验收门槛以 PRD 为准；语料仅中文文本型 PDF） |
+| 版本 | v1.9（2026-12-22，同步 PRD v0.18：上传版本候选自动提取（方案 B，`/uploads/preview`、封面/文件名候选、version_label/version_source）；其余同 v1.8） |
+| 依据 | [docs/PRD.md](PRD.md) v0.18（需求与验收门槛以 PRD 为准；新增上传版本候选自动提取） |
 | 代码基底 | `C:\rags`（knowledge_base_1015）：LangGraph 双工作流 + FastAPI + SSE + Milvus + BGE-M3 + HyDE + RRF + Rerank + MongoDB 历史（骨架为旧技术栈，按 D3、D9–D12 改造为腾讯云托管接口） |
 | 读者 | 用 Vibe Coding 实现本项目的开发者 / 编码助手、测试人员 |
 | 范围 | 只定义目录结构、模块接口、数据流、任务拆解与里程碑、依赖、最小验证命令；**不含实现代码** |
 
-> 约定：`F1–F12` 为 PRD 功能编号，`E1–E19` 为 PRD §4.3 异常编号，`T<x>.<y>` 为本 SPEC 任务编号。凡引用“PRD §x”均指 `docs/PRD.md` v0.16 对应章节。
+> 约定：`F1–F12` 为 PRD 功能编号，`E1–E19` 为 PRD §4.3 异常编号，`T<x>.<y>` 为本 SPEC 任务编号。凡引用“PRD §x”均指 `docs/PRD.md` v0.18 对应章节。
 
 ---
 
@@ -18,10 +18,11 @@
 
 | 组件 | 形态 | 职责 | 关键依赖 |
 |---|---|---|---|
-| Web 单页（`web/pages/chat.html`） | 静态页 | 登录、提问、SSE 渲染、引用卡片、兜底分区、耗时面板 | 检索服务 8001 |
-| 检索服务（`web/api/query_service.py`） | FastAPI，容器 `api`（CPU），端口 8001 | 登录/鉴权、会话、SSE、文件鉴权接口、承载 `KBQueryWorkflow` | 向量库（当前 Milvus，`VECTOR_STORE=milvus`；VectorDB 后期可选）、MongoDB、腾讯云 Embedding API、BM25（tcvdb-text）、知识引擎 RunRerank、混元/TokenHub LLM API |
+| Web 单页（`web/pages/chat.html`） | 静态页 | 登录、提问、SSE 渲染、引用卡片、兜底分区、耗时面板、历史版本“已作废”样式 | 检索服务 8001 |
+| 上传/审核管理页（`web/pages/admin.html`） | 静态页（登录后使用） | 文档上传（自动识别 doc_id/版本号）、本部门待审核列表、通过并发布/驳回（上传人 ≠ 审核人） | 检索服务 8001；`python-multipart` |
+| 检索服务（`web/api/query_service.py`） | FastAPI，容器 `api`（CPU），端口 8001 | 登录/鉴权、会话、SSE、文件鉴权接口、上传/审核接口、承载 `KBQueryWorkflow` | 向量库（当前 Milvus，`VECTOR_STORE=milvus`；VectorDB 后期可选）、MongoDB、腾讯云 Embedding API、BM25（tcvdb-text）、知识引擎 RunRerank、混元/TokenHub LLM API |
 | 查询工作流（`processor/query_processor/`） | LangGraph StateGraph | 查询理解 → 召回（A ∥ B）→ RRF → Rerank → 证据判定 → 生成 / 兜底 | 同上 |
-| 离线入库 CLI（`cli/` + `processor/import_processor/`） | 命令行进程 | manifest 校验、本地 PyMuPDF 解析文本型 PDF、切块、Embedding + BM25、向量库 staging → active | PyMuPDF、腾讯云 Embedding API、tcvdb-text、Milvus（当前）/ VectorDB（可选）、data/ |
+| 离线入库 CLI（`cli/` + `processor/import_processor/`） | 命令行进程 | manifest 校验、本地 PyMuPDF 解析文本型 PDF、切块、Embedding + BM25、向量库 staging → 旧版 active 归档 archived → 新版 active | PyMuPDF、腾讯云 Embedding API、tcvdb-text、Milvus（当前）/ VectorDB（可选）、data/ |
 | 本地 PDF 解析（PyMuPDF） | 本地 Python 库（非外部接口） | 抽取**文本型 PDF** 的文字层（逐页文本块 + 页码）；**无 OCR**：扫描件/无文字层 PDF 拒绝（OCR 后期迭代再上腾讯云 OCR 多模态文档解析） | `pymupdf 2.3` |
 | 腾讯云 Embedding API | 托管 API（OpenAI 兼容 `POST /v1/embeddings`，`hunyuan-embedding`，1024 维；备选 TokenHub `kinfra-text-embedding-0.6b`，1024 维） | 文档 / 查询稠密向量 | `EMBEDDING_API_BASE / EMBEDDING_API_KEY / EMBEDDING_MODEL` |
 | BM25 稀疏（`tcvdb-text`） | 本地工具包（无模型推理） | 文档 `encode_texts` / 查询 `encode_queries` 生成稀疏向量（中文默认词典） | `tcvdb-text` |
@@ -123,10 +124,11 @@ project2/
 │  ├─ pii_scan.py                       # [新增] PII 正则扫描
 │  └─ minio_utils.py                    # [停用]
 ├─ web/
-│  ├─ api/query_service.py              # [改造] 8001：/login /session /query /stream /history /files /healthz /chat.html
+│  ├─ api/query_service.py              # [改造] 8001：/login /session /query /stream /history /files /healthz /chat.html /admin.html /uploads /reviews
 │  ├─ api/auth.py                       # [新增] 鉴权依赖/中间件
 │  ├─ api/import_service.py             # [停用] 不部署
-│  └─ pages/chat.html                   # [改造] 登录、流式、引用卡片、兜底分区、耗时面板
+│  ├─ pages/chat.html                   # [改造] 登录、流式、引用卡片、兜底分区、耗时面板
+│  └─ pages/admin.html                  # [新增 v1.8] 文档上传/审核管理页（按部门审核）
 ├─ cli/                                 # [新增]
 │  ├─ __main__.py / main.py             # 子命令注册
 │  ├─ doctor.py / ingest.py / check_manifest.py / inspect_index.py
@@ -169,6 +171,7 @@ project2/
 | D9 | 向量混合检索：每个路由内用 VectorDB `hybrid_search`（`ann` 稠密 + `match` 稀疏 + `rerank` `WeightedRerank(['vector','sparse_vector'], [0.8,0.2])`，或 `RerankRrf(rrf_k=60)`；默认 Weighted 0.8/0.2）；关闭稀疏时该路由改用纯稠密检索；两路（原查询 / HyDE）用客户端 RRF（k=60，排名从 1 起算）合并为 20 条候选 | PRD §5.2.2、6.1；`hybrid_search` 与过滤表达式语法、数组过滤（ACL/型号）在 T1.3 于真实 VectorDB 实例上验证；Milvus 3.0.x 回退实现使用 `WeightedRanker(norm_score=True)` + `ARRAY_CONTAINS` |
 | D10 | Rerank 过滤规则：知识引擎 `RunRerank` 原始分（实数，可为负，越大越相关）≥ `RERANK_SCORE_THRESHOLD`（评测集原始分标定），按分数降序取前 `RERANK_TOP_N=5`；送打分的候选文本按 `RERANK_MAX_TOTAL_CHARS=2000`（Query+Docs 总长上限）截断；骨架断崖截断停用 | PRD §5.2.3、7.2；不再做 sigmoid 归一化 |
 | D11 | **向量存储适配层 `VectorStore`**（`processor/common/vector_store/`）：**当前默认 `MilvusStore`**（`VECTOR_STORE=milvus`，腾讯云 CVM 自建 Milvus 3.0.x + pymilvus 3.0.4，`deploy/milvus-compose.yml`）——因腾讯云 VectorDB 当前未开放；`TencentVectorDBStore`（`tcvectordb`）实现保留，待 VectorDB 开放后可通过 `VECTOR_STORE=tencent_vectordb` 切回（`index_meta.json` 记录 `vector_store`，切换需重建索引）。两种实现逻辑集合等价（`kb_chunks_v2`）；业务代码不得绕过适配层直接调用厂商 SDK | 权限过滤必须“先过滤后召回”（红线）；实现可切换、语义不变（PRD v0.15） |
+| D13 | **权限与版本流程（PRD v0.17）**：① 新增角色 `PROCESS`（工艺工程师）、`DEPT_HEAD`（部门负责人/审核人）；② 文档上传/审核：`UPLOAD_ROLES=ENGINEER,PROCESS,FUNC,HR,DEPT_HEAD` 且限本部门；审核人 = 同部门 `DEPT_HEAD` 且上传人 ≠ 审核人；上传进 `pending_review`（不写 manifest/向量库），审核通过后自动更新 manifest 并入库；③ chunk 三态 `staging/active/archived`，新版本切换只把旧版 active 置 archived（不删除）；默认检索 `status == "active"`；④ 历史查询：问题自动识别 `history_intent`，`HISTORY_VIEW_ROLES=ENGINEER,PROCESS,DEPT_HEAD,HR,MANAGER` 可查 `status == "archived"`（叠加 ACL），`OPERATOR/FUNC` 不可查走兜底 `HISTORY_FORBIDDEN`；旧版 PDF 同权限；⑤ 版本号强制非空唯一；同版本重传内容相同幂等跳过、内容不同拒绝；保留幂等写入与条件清理 | PRD §3.2、§4.3 E20/E21、§5.2.8、§5.3.3、§5.4.1、§11.8 |
 | D12 | **文档解析使用本地 PyMuPDF 抽取文本型 PDF 的文字层（无 OCR、无 COS、无外部解析接口）**：逐页抽取文本块，输出 `full.md` + `content_list.json`（`block → page_idx`，页码 = PyMuPDF `page.number + 1`）+ `meta.json`，缓存到 `data/parsed/<doc_id>/<version>/`；全文字层有效字符数低于 `PARSE_MIN_TEXT_CHARS` 判定为扫描件/无文字层 → `SCANNED_PDF_UNSUPPORTED`（“暂不支持 OCR”）；**OCR（腾讯云 OCR 多模态文档解析）与扫描件支持列为后期迭代**，不在本期 | PRD §5.1.1、§8.2；不再使用 MinerU、无 GPU |
 
 ---
@@ -181,6 +184,11 @@ project2/
 |---|---|---|---|
 | `AUTH_REQUIRED` / `AUTH_INVALID` | 无 token、token 无效或过期 | HTTP 401 | E1 |
 | `AUTH_FORBIDDEN` | session 不属于当前用户、访问无权文档、无权 PDF | HTTP 403 | E19、F11 |
+| `UPLOAD_INVALID` | 上传文件非 PDF / 版本号为空 / 新文档缺元数据 | HTTP 400 | E20 |
+| `UPLOAD_FORBIDDEN` | 非上传角色或上传非本部门文档 | HTTP 403 | E20 |
+| `VERSION_CONFLICT` / `VERSION_TOO_LOW` / `PENDING_EXISTS` | 同版本号内容不同（不覆盖）/ 版本低于现行版 / 同一文档已有待审核记录 | HTTP 409 | E20 |
+| `REVIEW_FORBIDDEN` / `UPLOAD_NOT_FOUND` | 非本部门 DEPT_HEAD / 上传人自审 / 待审核记录不存在 | HTTP 403 / 404 | E20 |
+| `HISTORY_FORBIDDEN` | `OPERATOR`/`FUNC` 请求历史版本或旧版 PDF | 问答走兜底“当前账号无权查看历史版本”；PDF 返回 403 | E21 |
 | `LOGIN_FAILED` | 用户名或密码错误 | HTTP 401，统一文案 | E2 |
 | `LOGIN_LOCKED` | 连续失败达上限后的锁定期 | HTTP 429 + 剩余锁定秒数 | E2 |
 | `INPUT_INVALID` | 空问题、>1000 字、缺 session_id / question 字段 | HTTP 400 | E3 |
@@ -219,15 +227,23 @@ project2/
 | `POST /query` | 需登录 + session 归属 | `{session_id, question}`（`question` 1–1000 字） | 202 `{session_id, run_id}` | 400 / 403 / 429 |
 | `GET /stream/{session_id}` | 需登录 + session 归属 | — | `text/event-stream`（§4.2） | 401 / 403 |
 | `GET /history/{session_id}` | 需登录 + session 归属 | — | `{session_id, messages:[{role, text, citations?, created_at}]}` | 401 / 403 |
-| `POST /files/{doc_id}/ticket` | 需登录 + 文档 ACL | — | `{url:"/files/{doc_id}?ticket=...", expires_in:300}` | 401 / 403 / 404 |
-| `GET /files/{doc_id}?ticket=...` | ticket 或 Bearer + 文档 ACL | — | `application/pdf` 字节流（前端 `#page=X` 定位） | 401 / 403 / 404 |
+| `POST /files/{doc_id}/ticket` | 需登录 + 文档 ACL（`?version=` 为历史版本时另需历史查看权限） | — | `{url:"/files/{doc_id}?ticket=...", expires_in:300}` | 401 / 403 / 404 |
+| `GET /files/{doc_id}?ticket=...` | ticket 或 Bearer + 文档 ACL；`?version=` 归档版本需历史查看权限 | — | `application/pdf` 字节流（前端 `#page=X` 定位） | 401 / 403 / 404 |
+| `GET /admin.html` | 静态页 | — | 上传/审核管理页（前端登录） | 404 |
+| `POST /uploads/preview` | 需登录 + 上传角色 | multipart：`file` | `{doc_id, doc_id_source, title, existing_title, version, version_label, version_source, effective_date, doc_no, message}`（自动识别候选，不写盘） | 400 / 403 |
+| `POST /uploads` | 需登录 + 上传角色 + 本部门 | multipart：`file`、可选 `doc_id/version/title/category/effective_date/allowed_roles/allowed_departments/equipment_model`（文件名/封面候选自动补全；识别不到版本号须手工填） | `201 {upload_id, doc_id, version, status:"pending_review"}`（同版本同内容返回 `200 {status:"already_exists"}`） | 400 / 403 / 409 |
+| `GET /reviews/pending` | 需登录 + `DEPT_HEAD` | — | `{items:[{upload_id, doc_id, title, version, current_version, department, uploaded_by, uploaded_at, file_name, sha256}]}`（仅本部门、排除本人上传） | 401 / 403 |
+| `POST /reviews/{upload_id}/approve` | 需登录 + 同部门 `DEPT_HEAD` 且非上传人 | — | `{upload_id, status:"approved", doc_id, version, supersedes}` | 400 / 403 / 404 / 409 |
+| `POST /reviews/{upload_id}/reject` | 同上 | `{reason}` | `{upload_id, status:"rejected", reason}` | 400 / 403 / 404 |
 
 ### 4.4 共享数据结构（`processor/common/schemas.py`）
 
 | 结构 | 字段（类型） | 备注 |
 |---|---|---|
-| `DocMeta` | `doc_id: str`, `title: str`, `version: str`, `status: "现行"|"作废"`, `effective_date: str(YYYY-MM-DD)`, `supersedes: str|null`, `equipment_model: list[str]`, `department: str`, `contact: str`, `category: "sop"|"fault"|"regulation"`, `allowed_roles: list[str]`, `allowed_departments: list[str]`, `file_path: str`, `source: str` | 与 `manifests/docs.yaml` 一行一一对应；`allowed_roles` 非空（全员可读含 `ALL`） |
-| `UserContext` | `user_id: str`, `name: str`, `department: str`, `roles: list[str]` | 每轮从 `users.yaml` 现读；`ALL` 不入库、由过滤表达式恒定 OR 上 |
+| `DocMeta` | `doc_id: str`, `title: str`, `version: str`, `status: "现行"|"作废"`, `effective_date: str(YYYY-MM-DD)`, `supersedes: str|null`, `equipment_model: list[str]`, `department: str`, `contact: str`, `category: "sop"|"fault"|"regulation"`, `allowed_roles: list[str]`, `allowed_departments: list[str]`, `file_path: str`, `source: str`, **`version_label: str`（可选，原文件版本写法）**, **`version_source: str`（可选，filename/pdf_cover/manual）** | 与 `manifests/docs.yaml` 一行一一对应；`allowed_roles` 非空（全员可读含 `ALL`） |
+| `UserContext` | `user_id: str`, `name: str`, `department: str`, `roles: list[str]` | 每轮从 `users.yaml` 现读；`ALL` 不入库、由过滤表达式恒定 OR 上；角色新增 `PROCESS`、`DEPT_HEAD` |
+| `QueryUnderstanding` | `rewritten_query: str`, `equipment_models: list[str]`, `model_explicit: bool`, `model_status: none|matched|absent`, `filter_models: list[str]`, `degraded: bool`, **`history_intent: bool`（新）** | `history_intent` 由 LLM JSON 字段 + 关键词规则识别（旧版/历史版本/1.0/已作废等）；无历史权限时按 E21 兜底 |
+| `UploadRecord`（新） | `upload_id, doc_id, version, title, department, category, effective_date, allowed_roles, allowed_departments, equipment_model, uploader_id, uploader_department, file_name, stored_path, sha256, status(pending_review/approved/rejected), reviewer_id, reviewed_at, reject_reason` | 存 `data/uploads/<upload_id>.json`，对应 PDF 存 `data/uploads/<upload_id>/`；审核通过后写 `data/raw/<doc_id>/<doc_id>-v<version>.pdf` 并更新 manifest |
 | `QueryContext` | `run_id: str`, `user: UserContext`, `session_id: str`, `question: str`, `history: list[Turn]`（`Turn{role, text}`，最近 10 条） | 入口中间件构造 |
 | `IndexMeta` | `schema_version:"v2"`, `vector_store: "tencent_vectordb"\|"milvus"`, `collection: str`, `embedding_model: str`, `embedding_dim: int(1024)`, `bm25_encoder: str`（如 `tcvdb-text-zh-default`）, `max_chunk_chars: int(500)`, `built_at: str(ISO8601)` | 存 `data/index_meta.json`；任一字段不一致报 `INDEX_META_MISMATCH` |
 | `Citation` | `ref_no: int`, `doc_id: str`, `file_title: str`, `doc_version: str`, `page: int`, `page_end: int`, `quote: str` | 原句 `quote` 最长 200 字 |
@@ -312,7 +328,7 @@ project2/
 | 项 | 内容 |
 |---|---|
 | 入口 | `build_filter_expr(user, models: list[str], store_kind: str) -> str`；`retrieve(qu: QueryUnderstanding, user: UserContext, cfg) -> RetrievalResult`；`rerank(query: str, pool: list[RetrievalHit], cfg) -> RerankResult` |
-| 过滤表达式 | **语义**：`status = "active"` AND（`acl_roles` 包含 `ALL` OR 当前用户任一角色 OR `acl_departments` 包含当前用户部门）AND（可选：`equipment_model` 包含任一命中型号）；权限条件与型号条件各自 OR 展开，字符串值做转义。**语法由 `store_kind` 决定**：默认 `tencent_vectordb` 用 VectorDB 过滤表达式语法；回退 `milvus` 用 `status == "active" and (ARRAY_CONTAINS(acl_roles, "ALL") or ...)`。T1.3 必须先验证 VectorDB 的数组包含过滤与“先过滤后召回”；不通过则按 D11 切 `VECTOR_STORE=milvus`，不得用“检索后再过滤” |
+| 过滤表达式 | **语义**：`status = <"active" 默认 | "archived" 仅历史查询>` AND（`acl_roles` 包含 `ALL` OR 当前用户任一角色 OR `acl_departments` 包含当前用户部门）AND（可选：`equipment_model` 包含任一命中型号）；历史查询需 `history_intent=true` 且用户角色 ∈ `HISTORY_VIEW_ROLES`（`ENGINEER/PROCESS/DEPT_HEAD/HR/MANAGER`），否则 `HISTORY_FORBIDDEN` 兜底；权限条件与型号条件各自 OR 展开，字符串值做转义。**语法由 `store_kind` 决定**：默认 `tencent_vectordb` 用 VectorDB 过滤表达式语法；回退 `milvus` 用 `status == "active" and (ARRAY_CONTAINS(acl_roles, "ALL") or ...)`。T1.3 必须先验证 VectorDB 的数组包含过滤与“先过滤后召回”；不通过则按 D11 切 `VECTOR_STORE=milvus`，不得用“检索后再过滤” |
 | 单路检索 | 路 A：`embed_query(rewritten_query)` 取稠密 1024 + `BM25Encoder.encode_queries(rewritten_query)` 取稀疏；路 B（若 `ENABLE_HYDE`）：LLM 生成假设性文档（`HYDE_TIMEOUT=4.0s`）→ 对 `rewritten_query + "\n" + hyde_doc` 做同样 Embedding + BM25；每路经 `VectorStore.hybrid_search(dense, sparse, filter_expr, top_k_dense=20, top_k_sparse=20, rerank=WeightedRerank(['vector','sparse_vector'], HYBRID_WEIGHTS))`（默认 0.8/0.2；可用 `RerankRrf(rrf_k=60)` 替代）；`ENABLE_SPARSE=false` 时该路改用纯稠密检索 top_k=20 |
 | 融合 | 路 A、路 B 结果（统一为 `RetrievalHit`）→ RRF（`k=60`，rank 从 1 起算，两路等权）→ 去重 → 取 20 条 `rrf_pool` |
 | 输出 `RetrievalHit` | `{chunk_id, content, doc_id, file_title, doc_version, page, page_end, section_title, equipment_model, source_path, dense_score?, sparse_score?, hybrid_score?, rrf_score?, rerank_score?}` |
@@ -568,6 +584,16 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 
 ---
 
+### 8.5 v1.8 新增任务（权限与版本流程）
+
+| 任务 | 内容 | 依赖 | 产出 | 验收 |
+|---|---|---|---|---|
+| T8.1 | 角色与用户表扩展（`PROCESS`、`DEPT_HEAD`；新增合成部门负责人账号主/副以支持上传人≠审核人、工艺工程师账号） | T3.1 | `config/users.yaml`、`constants.py`、鉴权单测 | 新角色可登录；同部门 DEPT_HEAD 可审、跨部门/自审 403 |
+| T8.2 | 版本号强制非空/唯一、同版本不覆盖（相同 hash 幂等跳过、不同 hash 409） | T1.1、T2.6 | `manifest_validator.py`、`index_writer.py`、`upload_manager.py` | 空版本号被拒；同版本不同内容被拒；同文件重复导入无副作用 |
+| T8.3 | 三态版本：旧版 chunk 归档 `archived` 不删除；默认过滤 active；历史查询自动识别 + 权限（`HISTORY_VIEW_ROLES`）；旧版 PDF 权限 | T1.3、T3.5、T4.3 | `milvus_store.py`（归档/更新）、`index_writer.py`、`acl_expr.py`、`query_understand.py`、`g_node`/`i_node` | `OPERATOR/FUNC` 问旧版兜底 0 泄露；`ENGINEER/PROCESS` 命中 archived 且带已作废声明；旧版 PDF 403/200 对照 |
+| T8.4 | 上传/审核服务与轻量管理页（自动识别 doc_id/版本：文件名 + PDF 封面/前 3 页候选（`version_detector.py` / `POST /uploads/preview`），识别不到版本号手工填写；待审核存储、同部门 DEPT_HEAD 审核、通过后自动更新 manifest 并入库、失败回滚） | T1.1、T2.8、T3.1 | `processor/import_processor/upload_manager.py`、`version_detector.py`、`manifest_writer.py`、`web/api/query_service.py`、`web/pages/admin.html`、`requirements.txt`（`python-multipart`） | 上传→待审核不可检索；审核通过自动更新 manifest 与索引；驳回/冲突/自审/跨部门均返回 E20 错误码 |
+| T8.5 | 评测与回归补充（历史版本权限用例、上传审核权限用例、E20/E21 单测） | T8.1–T8.4、M6 | `test/test_permissions_v2.py`、`eval/testset.jsonl` 补充 | pytest 全通过；权限用例泄露率 0 |
+
 ## 8. 依赖清单
 
 > 版本策略：`requirements.txt` 使用 `==` 精确锁定为下表“锁定版本（实测环境 `p311_1015`）”列出的版本；标“待装”的包在对应里程碑补装后立即回写 `requirements.txt` 并锁定。所有版本取自本机 Conda 环境 `p311_1015`（`C:\libs\py_lib\p311_1015\python.exe`，Python 3.11.18）的实测安装结果。**PRD v0.13 全量腾讯云方案后：不再需要本地推理栈（torch/FlagEmbedding/transformers/MinerU 等），从 requirements 移除；新增腾讯云 SDK（待装）。**
@@ -654,6 +680,7 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 | `CHUNK_STRATEGY` / `CHUNK_MAX_CHARS` / `CHUNK_MIN_CHARS` / `CHUNK_OVERLAP` | `structure` / `500` / `300` / `80` | 切块 |
 | `MAX_QUESTION_CHARS` / `HISTORY_WINDOW` / `ENABLE_HISTORY` | `1000` / `10` / `true` | 会话 |
 | `AUTH_SECRET` / `TOKEN_TTL` / `LOGIN_MAX_FAILS` / `LOGIN_LOCK_SECONDS` / `FILE_TICKET_TTL` | — / `8h` / `5` / `60` / `300` | 鉴权 |
+| `UPLOAD_ROLES` / `REVIEW_ROLES` / `HISTORY_VIEW_ROLES` | `ENGINEER,PROCESS,FUNC,HR,DEPT_HEAD` / `DEPT_HEAD` / `ENGINEER,PROCESS,DEPT_HEAD,HR,MANAGER` | 上传角色 / 审核角色（另需同部门）/ 历史版本可查角色（另需文档 ACL） |
 | `MONGO_URL` / `MONGO_DB_NAME` | `mongodb://mongo:27017` / `kb001` | 历史 |
 | `ENABLE_WEB_SEARCH=false` / `ENABLE_IMAGE_CAPTION=false` | `false` | 停用项 |
 
@@ -713,14 +740,19 @@ M0 ──▶ M1 ──▶ M2 ──▶ M4 ──▶ M6 ──▶ M7
 | M7-云上启动 | `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --wait` | 所有服务 healthy | 任一 unhealthy → 失败 |
 | M7-云上自检 | `python -m cli selfcheck --base-url http://<云主机>:8001 --user u_eng` | 退出 0；4 步（登录 / 流式问答 / 引用页码与原 PDF 一致 / 未登录 401）全通过 | 任一步失败 |
 | M7-云上延迟 | `python -m cli loadtest --base-url http://<云主机>:8001 --user u_eng --concurrency 2 --requests 30 --report data/eval_reports/cloud_latency.json` | 首字 ≤ 5s、完整 ≤ 15s（p90） | 超线 → 按 PRD §6.1 降级/调参后复测 |
+| v1.8-版本校验 | `python -m cli check-manifest --manifest manifests/docs.yaml --strict` + `pytest -q test/test_permissions_v2.py -k version` | 空版本号/同版本不同内容被拒；同文件重复导入幂等；`pytest` 全通过 | 空版本通过、同版本覆盖或重复副作用 → 失败 |
+| v1.8-上传审核权限 | `pytest -q test/test_permissions_v2.py -k upload_review`（或真实 HTTP：非本部门上传 403、上传人自审 403、同部门 DEPT_HEAD 通过后 manifest/索引切换） | 上传进入 `pending_review` 不可检索；审核通过自动 `现行`/旧版 `作废`；跨部门/自审 403 | 任一不符 |
+| v1.8-历史版本权限 | `pytest -q test/test_permissions_v2.py -k history`；真实示例：`cli retrieve --user u_op --query "贴片机旧版 E01 报警怎么处理"` → 兜底无旧版；`--user u_eng` → 命中 `archived` 且带已作废声明 | 泄露率 0；旧版 PDF 权限对照 403/200 | 任一不符 |
 | 全局-单测 | `python -m pytest -q test/` | 全部通过 | 任一失败 |
 
 ---
 
-## 10. 与 PRD v0.16 的对应说明
+## 10. 与 PRD v0.18 的对应说明
 
 1. **D4（chunk_id）**：PRD §11.4 已同步为“`chunk_id` 显式确定性 INT64 主键（关闭 auto_id）”，不再存在差异。
 2. **文件 ticket**：PRD §5.4.1 / §11.5 已补充 `POST /files/{doc_id}/ticket`（300s 短期签名 URL）与 `/session` 路由。
-3. **腾讯云托管接口**：本 SPEC v1.7 的 D3、D9–D11、§5.2–§5.4、§8 与 PRD v0.15 的 §3.3、§4.1/§4.2、§5.2.2/§5.2.3、§6.1、§11.6 一一对应；**向量库当前主用 Milvus**（腾讯云 VectorDB 未开放，`VECTOR_STORE=milvus`），VectorDB 适配实现保留、后期可切回，业务语义不变。
-4. **TokenHub 端点**：Embedding 实际使用 TokenHub `kinfra-text-embedding-0.6b`（1024 维）、LLM 使用 TokenHub `hy4-flash`（OpenAI 兼容，`OPENAI_API_BASE=https://tokenhub.tencentmaas.com/v1`）；PRD 中的 `hunyuan-embedding` / 混元模型名仍为同接口备选，无需改代码。
+3. **腾讯云托管接口**：本 SPEC v1.9 的 D3、D9–D11、§5.2–§5.4、§8 与 PRD v0.15 的 §3.3、§4.1/§4.2、§5.2.2/§5.2.3、§6.1、§11.6 一一对应；**向量库当前主用 Milvus**（腾讯云 VectorDB 未开放，`VECTOR_STORE=milvus`），VectorDB 适配实现保留、后期可切回，业务语义不变。
+4. **上传版本候选提取（v1.9）**：PRD v0.18 方案 B——文件名与 PDF 前 3 页自动提取 `doc_id/version/version_label/effective_date/title` 候选并预填，识别不到版本号强制手工填写；`version_label/version_source` 记入上传记录与 manifest。
+5. **权限与版本流程（v1.8）**：PRD v0.17 新增角色 PROCESS/DEPT_HEAD、上传审核管理页、三态版本（pending_review/active/archived）、历史版本受控查询（自动识别历史意图 + 角色 + ACL）、E20/E21；对应 D13、§4.1/§4.3/§4.4、§5.2.8/§5.3.3（PRD 章节）与本文 §7.8。
+6. **TokenHub 端点**：Embedding 实际使用 TokenHub `kinfra-text-embedding-0.6b`（1024 维）、LLM 使用 TokenHub `hy4-flash`（OpenAI 兼容，`OPENAI_API_BASE=https://tokenhub.tencentmaas.com/v1`）；PRD 中的 `hunyuan-embedding` / 混元模型名仍为同接口备选，无需改代码。
 4. **本期不做 OCR**：文档解析按 D12 使用本地 PyMuPDF 仅支持文本型 PDF；扫描件/无文字层 PDF 拒绝（`SCANNED_PDF_UNSUPPORTED`）；OCR（腾讯云 OCR 多模态文档解析）与 COS 列为后期迭代，待上线时同步 PRD/SPEC 并启用公开 OCR 语料 `PUB-001/002`。

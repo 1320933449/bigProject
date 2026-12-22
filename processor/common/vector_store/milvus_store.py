@@ -207,6 +207,68 @@ class MilvusStore(VectorStore):  # Milvus 实现（当前主用，VECTOR_STORE=m
             return len(res)  # 条数即长度
         return 0  # 其他结构按 0 处理
 
+    @staticmethod
+    def _normalize_sparse_vector(value: Any) -> dict[int, float]:  # 把 Milvus 查询返回的稀疏向量规范成 {int: float}
+        if isinstance(value, dict):  # {tokenId: weight} 形式
+            return {int(k): float(v) for k, v in value.items() if int(k) >= 0 and float(v) > 0}  # 过滤非正权重
+        out: dict[int, float] = {}  # 其他形式的结果字典
+        if isinstance(value, (list, tuple)):  # [(index, value)] 或 [{"index":..,"value":..}]
+            for item in value:  # 逐项转换
+                if isinstance(item, dict):  # 字典项
+                    idx = item.get("index", item.get("id"))  # 取索引
+                    val = item.get("value", item.get("weight"))  # 取权重
+                    if idx is not None and val is not None:  # 两者齐全
+                        out[int(idx)] = float(val)  # 记录
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:  # 二元组项
+                    out[int(item[0])] = float(item[1])  # 记录
+        return {k: v for k, v in out.items() if k >= 0 and v > 0}  # 过滤非正权重
+
+    def delete_rows(self, filter_expr: str) -> int:  # 按过滤表达式删除记录（幂等：重复执行删除 0 条不报错）
+        self._connect()  # 确保客户端存在
+        self._ensure_loaded()  # 确保集合已加载
+        if not filter_expr or not str(filter_expr).strip():  # 禁止空过滤（避免误删全库）
+            raise VectorStoreError("INGEST_FAILED", "delete_rows 过滤表达式不能为空")  # 明确报错
+        try:  # 调用 Milvus 条件删除
+            res = self._client.delete(collection_name=self.collection, filter=filter_expr)  # 删除匹配行
+        except Exception as exc:  # 删除失败
+            raise VectorStoreError("INGEST_FAILED", f"Milvus 条件删除失败：{exc}") from exc  # 转统一错误
+        if isinstance(res, dict):  # 新版服务端返回 {"delete_count": N}
+            return int(res.get("delete_count", res.get("deleted_count", 0)) or 0)  # 取删除条数
+        if isinstance(res, list):  # 旧版服务端返回主键列表
+            return len(res)  # 条数即长度
+        return 0  # 其他结构按 0
+
+    def archive_doc(self, doc_id: str, keep_version: Optional[str] = None) -> int:  # 把同 doc_id 旧版本 active chunk 置为 archived（不删除）
+        self._connect()  # 确保客户端存在
+        self._ensure_loaded()  # 确保集合已加载
+        expr = f'{self.eq_expr("doc_id", doc_id)} and status == "active"'  # 旧版 active 行
+        if keep_version is not None:  # 保留新版本（不被归档）
+            expr = f'{expr} and doc_version != "{_esc(keep_version)}"'  # 排除当前正在发布的新版本
+        fields = OUTPUT_FIELDS + ["dense_vector", "sparse_vector"]  # 查询字段：标量 + 向量（upsert 需完整行）
+        try:  # 查询旧版 active 行（含向量）
+            rows = self._client.query(collection_name=self.collection, filter=expr, output_fields=fields, limit=MAX_QUERY_LIMIT)  # 拉取旧版行
+        except Exception as exc:  # 查询失败
+            raise VectorStoreError("INGEST_FAILED", f"Milvus 查询旧版本失败：{exc}") from exc  # 转统一错误
+        if not rows:  # 没有旧版 active
+            return 0  # 返回 0
+        update_rows: list[dict[str, Any]] = []  # 待 upsert 的归档行
+        for row in rows:  # 逐行转换
+            data = dict(row)  # 复制原始行
+            if "chunk_id" not in data and "id" in data:  # 兼容主键字段名
+                data["chunk_id"] = data["id"]  # 统一为 chunk_id
+            dense = data.get("dense_vector")  # 取稠密向量
+            if dense is None:  # Milvus 未返回向量字段时无法原地更新
+                raise VectorStoreError("INGEST_FAILED", "归档旧版本失败：Milvus query 未返回 dense_vector（需实测确认 query 可返回向量字段）")  # 明确报错
+            data["dense_vector"] = [float(x) for x in dense]  # 规范稠密向量
+            data["sparse_vector"] = self._normalize_sparse_vector(data.get("sparse_vector"))  # 规范稀疏向量
+            data["status"] = "archived"  # 状态改为作废归档
+            update_rows.append(data)  # 收集
+        try:  # 批量 upsert 为 archived（主键不变）
+            self._client.upsert(collection_name=self.collection, data=update_rows)  # 覆盖原行（仅 status 变化）
+        except Exception as exc:  # 写入失败
+            raise VectorStoreError("INGEST_FAILED", f"Milvus 归档旧版本失败：{exc}") from exc  # 转统一错误
+        return len(update_rows)  # 返回归档条数
+
     # ---------- 检索 ----------
     @staticmethod  # 纯函数：把 MilvusClient 返回的嵌套结果转成 RetrievalHit 列表
     def _rows_to_hits(res: Any, *, score_key: str = "hybrid_score") -> list[RetrievalHit]:  # 结果结构：List[List[dict]]

@@ -81,8 +81,9 @@ def run_retrieval_only(  # 只跑到证据判定（不调用生成 LLM；供 cli
     state = build_initial_state(user, question, session_id="cli-retrieve", history=history, emit=emit)  # 初始状态
     _apply(state, NodeQueryUnderstand()(state))  # a：查询理解
     qu = state.get("qu")  # 取理解结果
-    if qu is not None and getattr(qu, "model_status", "none") == "absent":  # E5：不进入检索
-        state.update({"decision": "fallback", "gate_reason": "model_no_docs", "route_a_hits": [], "route_b_hits": [], "rrf_pool": [], "reranked_docs": []})  # 直接兜底
+    if state.get("decision") == "fallback" or (qu is not None and getattr(qu, "model_status", "none") == "absent"):  # E5 型号无文档 / E21 无权历史版本：不进入检索
+        state.update({"decision": "fallback", "route_a_hits": [], "route_b_hits": [], "rrf_pool": [], "reranked_docs": []})  # 直接兜底
+        state.setdefault("gate_reason", "model_no_docs")  # 保留 a_node 设置的 gate_reason（history_forbidden / model_no_docs）
         return state  # 返回
     _apply(state, NodeSearchEmbedding()(state))  # b：路 A
     _apply(state, NodeSearchEmbeddingHyde()(state))  # c：路 B（顺序执行，结果与并行一致，仅用于调试）

@@ -10,6 +10,7 @@
 from __future__ import annotations  # 延迟类型解析
 
 import json  # 解析 LLM 返回 JSON
+import re  # 历史意图关键词识别
 
 from langchain_core.messages import HumanMessage, SystemMessage  # 消息结构
 
@@ -20,6 +21,15 @@ from processor.query_processor.prompt.query_understand import (  # 提示词
 )
 from processor.import_processor.validators.manifest_validator import current_docs, normalize_model  # manifest 与归一化
 from utils.llm_utils import get_llm_client  # LLM 客户端
+
+
+_HISTORY_INTENT_RE = re.compile(  # 历史版本意图关键词（问题自动识别，PRD v0.17 §5.2.8）
+    r"(旧版|旧版本|老版本|历史版本|历史资料|上一版|上一版本|之前版本|以前版本|以前的|以前怎么|原来版本|原版本|旧规定|旧制度|作废版|已作废|作废版本)"
+)  # 仅匹配明确的历史版本意图词，避免把普通现行版问题误判为历史
+
+
+def detect_history_intent(text: str) -> bool:  # 基于关键词判断是否历史版本意图
+    return bool(_HISTORY_INTENT_RE.search(str(text or "")))  # 命中任一关键词即视为历史意图
 
 
 def _model_alias_map() -> dict[str, set[str]]:  # 归一化型号 → manifest 原始型号集合
@@ -74,6 +84,7 @@ def understand_query(  # 查询理解入口
         raw_models = data.get("equipment_models") or []  # 提取的型号列表
         raw_models = [str(m).strip() for m in raw_models if str(m).strip()]  # 清洗
         explicit = bool(data.get("model_explicit", bool(raw_models)))  # 是否明确提到型号
+        history_intent = bool(data.get("history_intent")) or detect_history_intent(question) or detect_history_intent(rewritten)  # LLM 标记或关键词命中
     except Exception:  # E4：失败/超时/非法 JSON
         return QueryUnderstanding(  # 返回降级结果
             rewritten_query=question,  # 回退原问题
@@ -82,6 +93,7 @@ def understand_query(  # 查询理解入口
             model_status="none",  # 不做型号过滤
             filter_models=[],  # 无过滤型号
             degraded=True,  # 标记降级
+            history_intent=detect_history_intent(question),  # 降级时仍用关键词识别历史意图
         )
 
     # ===== 型号与 manifest 对齐（匹配 → matched；明确提到但无命中 → absent）=====
@@ -106,6 +118,7 @@ def understand_query(  # 查询理解入口
         model_status=status,  # none / matched / absent
         filter_models=sorted(matched),  # 命中 manifest 的原始型号（过滤用）
         degraded=False,  # 未降级
+        history_intent=history_intent,  # 是否历史版本意图
     )
 
 

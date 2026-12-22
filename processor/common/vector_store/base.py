@@ -41,6 +41,12 @@ class VectorStore(ABC):  # 向量存储统一接口（D11）
     def delete_doc(self, doc_id: str, keep_version: Optional[str] = None) -> int:  # 删除指定文档的 chunk；keep_version 非空时保留该版本
         raise NotImplementedError  # 由子类实现
 
+    def archive_doc(self, doc_id: str, keep_version: Optional[str] = None) -> int:  # 把指定文档旧版 active chunk 置为 archived（归档保留，不删除）
+        raise VectorStoreError("RETRIEVAL_UNAVAILABLE", "当前 VectorStore 实现不支持 archive_doc（历史版本归档）")  # 子类按需覆盖
+
+    def delete_rows(self, filter_expr: str) -> int:  # 按过滤表达式删除行（清理残留 staging / 同版本旧 active，重复执行幂等）
+        raise VectorStoreError("RETRIEVAL_UNAVAILABLE", "当前 VectorStore 实现不支持 delete_rows")  # 子类按需覆盖
+
     # ---------- 检索 ----------
     @abstractmethod
     def hybrid_search(self, dense: list[float], sparse: dict[int, float], filter_expr: str, *, top_k_dense: int, top_k_sparse: int, limit: int, weights: tuple[float, float]) -> list[RetrievalHit]:  # 单路：稠密+稀疏混合检索

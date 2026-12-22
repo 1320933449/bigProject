@@ -53,6 +53,8 @@ class KBQueryWorkflow:  # 查询工作流入口
     @staticmethod
     def _route_after_a(state: QueryGraphState) -> Any:  # a 之后的条件路由
         qu = state.get("qu")  # 查询理解结果
+        if state.get("decision") == "fallback":  # E5 型号无文档 / E21 无权查看历史版本：直接兜底
+            return NODE_I  # 直接进入兜底节点
         if qu is not None and getattr(qu, "model_status", "none") == "absent":  # 型号明确但库中无该型号文档（E5）
             return NODE_I  # 直接进入兜底节点
         return [NODE_B, NODE_C]  # 否则两路并行召回（返回列表触发并行扇出）

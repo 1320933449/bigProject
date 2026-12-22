@@ -144,7 +144,7 @@
         const quote = document.createElement("div"); quote.className = "quote"; quote.textContent = "原文：" + c.quote; // 原句摘录
         const btn = document.createElement("button"); btn.textContent = "打开原 PDF"; // 打开原文按钮
         btn.onclick = async () => { // 点击：先取短期 ticket 再打开 PDF 定位到页
-          try { const r = await api(`/files/${encodeURIComponent(c.doc_id)}/ticket`, { method: "POST", body: "{}" }); window.open(r.url + "#page=" + c.page, "_blank"); } catch (e) { alert("打开原文失败：" + e.message); } // 新标签页打开 #page=X
+          try { const ver = c.doc_version ? `?version=${encodeURIComponent(c.doc_version)}` : ""; const r = await api(`/files/${encodeURIComponent(c.doc_id)}/ticket${ver}`, { method: "POST", body: "{}" }); window.open(r.url + "#page=" + c.page, "_blank"); } catch (e) { alert("打开原文失败：" + e.message); } // 新标签页打开 #page=X（历史版本带 version 参数）
         };
         card.appendChild(meta); card.appendChild(quote); card.appendChild(btn); wrap.appendChild(card); // 组装卡片
       });

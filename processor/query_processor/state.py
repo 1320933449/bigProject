@@ -35,6 +35,7 @@ class QueryGraphState(TypedDict, total=False):  # 查询图状态（total=False 
     # ===== 查询理解（a_node）=====
     rewritten_query: str  # 指代消解 / 改写后的查询
     qu: Any  # QueryUnderstanding
+    retrieval_status: str  # 检索状态范围：active（默认现行版）/ archived（历史版本，自动识别且有权）
     # ===== 检索（b/c/e/f/h）=====
     route_a_hits: list  # 路 A（原查询）命中列表 list[RetrievalHit]
     route_b_hits: list  # 路 B（HyDE）命中列表

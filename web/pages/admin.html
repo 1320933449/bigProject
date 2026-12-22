@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" /> <!-- 简体中文 UTF-8 -->
+  <title>文档上传与审核管理</title> <!-- 页面标题 -->
+  <style>
+    body { font-family: "Microsoft YaHei", Arial, sans-serif; margin: 0; background: #f5f7fb; color: #222; } /* 页面基础样式 */
+    header { background: #1f3b73; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; } /* 顶栏 */
+    main { max-width: 980px; margin: 16px auto; padding: 0 16px; } /* 主体布局 */
+    .card { background: #fff; border: 1px solid #e3e6ef; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; } /* 卡片 */
+    .row { margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } /* 行布局 */
+    label { font-size: 13px; color: #444; min-width: 110px; } /* 表单标签 */
+    input[type=text], input[type=password], input[type=date], select { padding: 5px 8px; border: 1px solid #c9cedb; border-radius: 4px; } /* 输入框 */
+    button { padding: 6px 12px; border: 0; border-radius: 4px; background: #2f54eb; color: #fff; cursor: pointer; } /* 按钮 */
+    button.secondary { background: #888; } /* 次要按钮 */
+    button.danger { background: #cf1322; } /* 驳回按钮 */
+    button.ok { background: #389e0d; } /* 通过按钮 */
+    .hint { font-size: 12px; color: #888; } /* 提示文字 */
+    .msg { margin: 8px 0; font-size: 13px; white-space: pre-wrap; } /* 消息 */
+    .msg.error { color: #cf1322; } /* 错误消息 */
+    .msg.ok { color: #389e0d; } /* 成功消息 */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; } /* 表格 */
+    th, td { border-bottom: 1px solid #eee; padding: 6px 4px; text-align: left; vertical-align: top; } /* 单元格 */
+    .hidden { display: none; } /* 隐藏 */
+  </style>
+</head>
+<body>
+<header> <!-- 顶栏 -->
+  <div>文档上传与审核管理（管理页）</div> <!-- 标题 -->
+  <div>
+    <span id="userInfo" class="hint" style="color:#dbe4ff">未登录</span> <!-- 当前登录用户 -->
+    <button id="logoutBtn" class="secondary">退出</button> <!-- 退出按钮 -->
+  </div>
+</header>
+<main>
+  <!-- ===== 登录区：未登录时显示 ===== -->
+  <div id="loginCard" class="card">
+    <h3>登录</h3>
+    <div class="row"><label>用户名</label><input id="username" type="text" placeholder="如 u_eng / u_head_eq" /></div>
+    <div class="row"><label>密码</label><input id="password" type="password" placeholder="测试口令 Test@12345" /></div>
+    <div class="row"><button id="loginBtn">登录</button><span class="hint">复用与问答页相同的账号与 JWT</span></div>
+    <div id="loginMsg" class="msg"></div>
+  </div>
+
+  <!-- ===== 上传区：登录后显示 ===== -->
+  <div id="uploadCard" class="card hidden">
+    <h3>上传文档 / 新版本</h3>
+    <div class="hint">文件名建议按 <code>&lt;doc_id&gt;-v&lt;version&gt;.pdf</code> 命名（如 <code>SYN-001-v3.0.pdf</code>），系统自动识别文档编号和版本号；识别不到时在下方手工填写。上传后进入「待审核」，不会立即生效。</div>
+    <div class="row"><label>PDF 文件</label><input id="fileInput" type="file" accept="application/pdf" /></div>
+    <div id="analysisMsg" class="msg hint"></div> <!-- 自动识别结果提示（版本/文档编号/生效日期） -->
+    <div class="row"><label>doc_id（可选）</label><input id="docId" type="text" placeholder="如 SYN-001（新文档必填）" /></div>
+    <div class="row"><label>version（可选）</label><input id="version" type="text" placeholder="如 3.0（必须非空）" /></div>
+    <div class="row"><label>title（新文档）</label><input id="title" type="text" placeholder="新文档标题" /></div>
+    <div class="row"><label>category（新文档）</label><select id="category"><option value="">（新文档必选）</option><option value="sop">sop 作业标准</option><option value="fault">fault 故障手册</option><option value="regulation">regulation 制度</option></select></div>
+    <div class="row"><label>allowed_roles（新文档）</label><input id="allowedRoles" type="text" placeholder="逗号分隔，如 ALL 或 ENGINEER,PROCESS" /></div>
+    <div class="row"><label>allowed_departments</label><input id="allowedDepartments" type="text" placeholder="逗号分隔，可空" /></div>
+    <div class="row"><label>equipment_model</label><input id="equipmentModel" type="text" placeholder="逗号分隔，可空" /></div>
+    <div class="row"><label>effective_date</label><input id="effectiveDate" type="date" /></div>
+    <div class="row"><button id="uploadBtn">提交上传（待审核）</button><span class="hint">仅 ENGINEER/PROCESS/FUNC/HR/DEPT_HEAD 且限本部门可上传</span></div>
+    <div id="uploadMsg" class="msg"></div>
+  </div>
+
+  <!-- ===== 审核区：仅同部门 DEPT_HEAD 可见 ===== -->
+  <div id="reviewCard" class="card hidden">
+    <h3>本部门待审核列表（上传人 ≠ 审核人）</h3>
+    <div id="reviewMsg" class="msg"></div>
+    <table>
+      <thead><tr><th>文档编号</th><th>标题</th><th>版本</th><th>上传人</th><th>上传时间</th><th>操作</th></tr></thead>
+      <tbody id="reviewBody"></tbody>
+    </table>
+  </div>
+</main>
+<script>
+  const state = { token: localStorage.getItem("kb_token") || "", userId: "", department: "", roles: [] }; // 前端状态（token 与用户信息）
+  const $ = (id) => document.getElementById(id); // 简化取元素
+
+  function decodeToken(token) { // 仅解析 JWT payload 展示 user_id（不校验签名，后端仍会校验）
+    try { const p = token.split(".")[1]; const pad = p + "=".repeat((4 - p.length % 4) % 4); const json = decodeURIComponent(escape(atob(pad.replace(/-/g, "+").replace(/_/g, "/")))); return JSON.parse(json); } catch (e) { return {}; } // 解析失败返回空对象
+  }
+
+  async function api(path, options = {}) { // 带 Bearer token 的请求封装
+    const headers = Object.assign({}, options.headers || {}); // 复制头
+    if (state.token) headers["Authorization"] = "Bearer " + state.token; // 附带 JWT
+    if (options.json !== undefined) { headers["Content-Type"] = "application/json"; options.body = JSON.stringify(options.json); } // JSON 请求体
+    const resp = await fetch(path, { method: options.method || "GET", headers, body: options.body }); // 发送请求
+    const text = await resp.text(); // 读取响应文本
+    let data = {}; try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { detail: text }; } // 解析 JSON（容错）
+    if (!resp.ok) { const d = data.detail || data; const err = new Error((d && d.message) || (typeof d === "string" ? d : JSON.stringify(d)) || ("HTTP " + resp.status)); err.code = d && d.code; throw err; } // 抛出错误
+    return data; // 返回数据
+  }
+
+  function showLogin(show) { $("loginCard").classList.toggle("hidden", !show); $("uploadCard").classList.toggle("hidden", show); $("reviewCard").classList.add("hidden"); } // 切换登录/上传显示
+
+  async function doLogin() { // 登录获取 token
+    const msg = $("loginMsg"); msg.textContent = ""; msg.className = "msg"; // 清空提示
+    try { // 调用 /login
+      const r = await fetch("/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: $("username").value.trim(), password: $("password").value }) }); // 登录请求
+      const data = await r.json(); // 解析响应
+      if (!r.ok) throw new Error((data.detail && data.detail.message) || "登录失败"); // 登录失败
+      state.token = data.token; localStorage.setItem("kb_token", data.token); // 保存 token
+      await enter(); // 进入管理页
+    } catch (e) { msg.textContent = "登录失败：" + e.message; msg.className = "msg error"; } // 显示错误
+  }
+
+  function logout() { state.token = ""; localStorage.removeItem("kb_token"); state.userId = ""; state.roles = []; $("userInfo").textContent = "未登录"; showLogin(true); } // 退出
+
+  async function enter() { // 已登录状态进入：显示上传区并尝试加载审核列表
+    const payload = decodeToken(state.token); // 解析 token（仅展示 user_id）
+    state.userId = payload.user_id || ""; // 用户编号
+    $("userInfo").textContent = "当前用户：" + (state.userId || "未知"); // 显示用户
+    showLogin(false); // 隐藏登录区、显示上传区
+    await loadPending(); // 尝试加载待审核（非审核角色会 403 → 隐藏审核区）
+  }
+
+  async function loadPending() { // 加载本部门待审核列表
+    const card = $("reviewCard"); const msg = $("reviewMsg"); const body = $("reviewBody"); // 元素引用
+    msg.textContent = ""; msg.className = "msg"; body.innerHTML = ""; // 清空
+    try { // 请求接口
+      const data = await api("/reviews/pending"); // 本部门待审核
+      card.classList.remove("hidden"); // 显示审核区
+      const items = data.items || []; // 列表
+      if (!items.length) { msg.textContent = "当前没有需要你审核的记录（仅显示本部门、且非本人上传）。"; } // 空列表提示
+      items.forEach((it) => { // 逐条渲染
+        const tr = document.createElement("tr"); // 行
+        tr.innerHTML = `<td>${it.doc_id}${it.is_new_doc ? "（新文档）" : ""}</td><td>${it.title}</td><td>${it.version}${it.current_version ? "（替代 " + it.current_version + "）" : ""}</td><td>${it.uploader_name}（${it.uploader_id}）</td><td>${it.uploaded_at || ""}</td><td></td>`; // 基本信息列
+        const td = tr.lastElementChild; // 操作列
+        const okBtn = document.createElement("button"); okBtn.className = "ok"; okBtn.textContent = "通过并发布"; // 通过按钮
+        okBtn.onclick = async () => { if (!confirm(`确认通过并发布 ${it.doc_id} v${it.version}？`)) return; try { await api(`/reviews/${it.upload_id}/approve`, { method: "POST" }); alert("已发布"); await loadPending(); } catch (e) { alert("发布失败：" + e.message); } }; // 审核通过
+        const noBtn = document.createElement("button"); noBtn.className = "danger"; noBtn.textContent = "驳回"; noBtn.style.marginLeft = "6px"; // 驳回按钮
+        noBtn.onclick = async () => { const reason = prompt("请输入驳回原因："); if (reason === null) return; try { await api(`/reviews/${it.upload_id}/reject`, { method: "POST", json: { reason } }); alert("已驳回"); await loadPending(); } catch (e) { alert("驳回失败：" + e.message); } }; // 驳回
+        td.appendChild(okBtn); td.appendChild(noBtn); // 放入操作列
+        body.appendChild(tr); // 加入表格
+      });
+    } catch (e) { // 403 表示非审核角色（正常情况）
+      if (e.code === "REVIEW_FORBIDDEN" || /无权|403/.test(e.message)) { card.classList.add("hidden"); return; } // 非审核角色隐藏审核区
+      card.classList.remove("hidden"); msg.textContent = "加载失败：" + e.message; msg.className = "msg error"; // 其他错误提示
+    }
+  }
+
+  async function doPreview() { // 选择文件后调用 /uploads/preview 自动识别 doc_id/版本/标题/生效日期候选
+    const msg = $("analysisMsg"); msg.textContent = "正在识别文件名与封面中的版本信息..."; msg.className = "msg hint"; // 识别中提示
+    const file = $("fileInput").files[0]; if (!file) return; // 无文件直接返回
+    const fd = new FormData(); fd.append("file", file); // 上传文件用于预览
+    try { // 请求预览接口
+      const resp = await fetch("/uploads/preview", { method: "POST", headers: { "Authorization": "Bearer " + state.token }, body: fd }); // POST /uploads/preview
+      const data = await resp.json(); // 解析结果
+      if (!resp.ok) { const d = data.detail || data; throw new Error((d && d.message) || JSON.stringify(d)); } // 错误
+      if (data.doc_id) $("docId").value = data.doc_id; // 预填 doc_id 候选
+      if (data.version) $("version").value = data.version; // 预填版本候选（识别不到则留空）
+      if (data.title && !$("title").value) $("title").value = data.title; // 预填标题候选（新文档用）
+      if (data.effective_date && !$("effectiveDate").value) $("effectiveDate").value = data.effective_date; // 预填生效日期
+      const hint = []; // 提示行
+      if (data.doc_id) hint.push(`doc_id=${data.doc_id}（来源：${data.doc_id_source}${data.existing_title ? "，匹配《" + data.existing_title + "》" : ""}）`); // 文档编号来源
+      if (data.version) hint.push(`version=${data.version}（来源：${data.version_source}${data.version_label ? "，原文：" + data.version_label : ""}）`); // 版本号来源
+      msg.textContent = hint.length ? "自动识别：" + hint.join("；") + "。请确认或手工修改后提交。" : (data.message || "未识别到版本信息，请手工填写 doc_id 与 version。"); // 展示识别结果
+      msg.className = data.version && data.doc_id ? "msg ok" : "msg error"; // 有缺项标红提示需手工填写
+    } catch (e) { msg.textContent = "识别失败：" + e.message + "（仍可手工填写后提交）"; msg.className = "msg error"; } // 识别失败允许手工
+  }
+
+  async function doUpload() { // 提交上传
+    const msg = $("uploadMsg"); msg.textContent = ""; msg.className = "msg"; // 清空提示
+    const file = $("fileInput").files[0]; // 选中文件
+    if (!file) { msg.textContent = "请先选择 PDF 文件"; msg.className = "msg error"; return; } // 校验文件
+    const fd = new FormData(); fd.append("file", file); // 文件字段
+    const map = { docId: "doc_id", version: "version", title: "title", category: "category", allowedRoles: "allowed_roles", allowedDepartments: "allowed_departments", equipmentModel: "equipment_model", effectiveDate: "effective_date" }; // 表单字段映射
+    Object.keys(map).forEach((id) => { const val = $(id).value.trim(); if (val) fd.append(map[id], val); }); // 追加非空字段
+    try { // 发送 multipart 请求
+      const headers = { "Authorization": "Bearer " + state.token }; // 仅带鉴权头（让浏览器自动设 multipart boundary）
+      const resp = await fetch("/uploads", { method: "POST", headers, body: fd }); // POST /uploads
+      const text = await resp.text(); let data = {}; try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { detail: text }; } // 解析
+      if (!resp.ok) { const d = data.detail || data; throw new Error((d && d.message) || JSON.stringify(d)); } // 错误
+      if (data.status === "already_exists") { msg.textContent = "已存在相同版本且内容一致（幂等跳过，未生成新记录）"; msg.className = "msg ok"; } // 幂等提示
+      else { msg.textContent = `已提交待审核：${data.doc_id} v${data.version}（upload_id=${data.upload_id}）`; msg.className = "msg ok"; $("fileInput").value = ""; } // 成功提示
+      await loadPending(); // 刷新审核列表（若当前用户同时也是审核人但被四眼排除，不会显示自己上传）
+    } catch (e) { msg.textContent = "上传失败：" + e.message; msg.className = "msg error"; } // 错误提示
+  }
+
+  $("fileInput").addEventListener("change", doPreview); // 选择 PDF 后自动识别版本候选
+  $("loginBtn").onclick = doLogin; // 绑定登录按钮
+  $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); }); // 回车登录
+  $("logoutBtn").onclick = logout; // 绑定退出
+  $("uploadBtn").onclick = doUpload; // 绑定上传
+  if (state.token) { enter().catch(() => logout()); } else { showLogin(true); } // 启动：有 token 直接进入，否则显示登录
+</script>
+</body>
+</html>

@@ -57,6 +57,9 @@ def build_prompt(refs: list[RefDoc], history: list[Turn] | None, question: str) 
     return ANSWER_PROMPT.format(context=context, history=history_text, question=question)  # 填充模板
 
 
+ARCHIVED_DISCLAIMER = "【已作废版本，仅供追溯，不得作为现行操作依据】"  # 历史版本回答首行声明（PRD v0.17 §5.2.8）
+
+
 class NodeAnswerOutput(NodeBase):  # g_node 节点
     name = "g_node_answer_output"  # 节点名
 
@@ -69,10 +72,16 @@ class NodeAnswerOutput(NodeBase):  # g_node 节点
         qu = state.get("qu")  # 查询理解
         question = (qu.rewritten_query if qu else "") or state.get("question", "")  # 生成使用改写后的完整问题
         prompt = build_prompt(refs, state.get("history"), question)  # 组装 Prompt
+        archived_mode = str(state.get("retrieval_status") or "active") == "archived"  # 是否历史版本（已作废）查询
+        if archived_mode:  # 历史版本查询：要求首行声明已作废、仅供追溯，并明确引用版本号
+            prompt = ("【重要】本轮参考资料全部来自已作废的历史版本，仅供追溯，不得作为现行操作依据。回答第一行必须原样写出“" + ARCHIVED_DISCLAIMER + "”，每条结论后仍按 [文档名 版本 · 第X页] 引用。\n\n" + prompt)  # 追加历史模式约束
         full_text = ""  # 累计生成的完整文本
+        if archived_mode:  # 历史模式：在流式开始前先输出“已作废”声明（FINAL.answer 中包含该声明）
+            emit_delta(state, ARCHIVED_DISCLAIMER + "\n")  # 流式声明
+            full_text = ARCHIVED_DISCLAIMER + "\n"  # 计入完整文本
         # ===== 调用 LLM 流式生成；首包前失败重试 1 次（E10）=====
         for attempt in range(2):  # 最多 2 次（首次 + 重试 1 次）
-            full_text = ""  # 每次重试清空累计
+            full_text = (ARCHIVED_DISCLAIMER + "\n") if archived_mode else ""  # 每次重试重置累计（历史模式保留首行声明）
             try:  # 流式生成
                 llm = get_llm_client(timeout=cfg.llm_first_token_timeout, max_retries=0)  # 带首包超时的客户端
                 for chunk in llm.stream([HumanMessage(content=prompt)]):  # 逐块流式输出

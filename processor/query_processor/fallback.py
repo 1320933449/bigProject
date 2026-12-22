@@ -12,6 +12,7 @@ import re  # 提取问题关键词
 from processor.common.schemas import Direction, DocMeta, FallbackOutcome, QueryUnderstanding, RetrievalHit  # 数据结构
 
 NOTICE = "未在现行文件中找到确切依据。"  # 主声明（固定话术）
+NOTICE_HISTORY_FORBIDDEN = "当前账号无权查看历史版本。"  # E21：无历史查看权限时的兜底声明
 MODEL_NOTICE_TEMPLATE = "知识库暂无该型号现行文档：{models}。"  # E5 专用话术
 DISCLAIMER = "以上仅为方向参考，非结论。"  # 结尾声明
 
@@ -34,6 +35,9 @@ def build_fallback(  # 构造兜底输出
     docs_meta: dict[str, DocMeta] | None,  # manifest 现行文档索引（doc_id → DocMeta）
     question: str = "",  # 用户原问题（关键词兜底用）
 ) -> FallbackOutcome:  # 返回兜底结果对象
+    if reason == "history_forbidden":  # E21：无历史版本查看权限 → 明确提示，不暴露旧版存在
+        text = "\n".join([NOTICE_HISTORY_FORBIDDEN, "", "【方向参考（仅供参考，非结论）】", "- 如确需查阅旧版，请联系文档归属部门负责人或系统管理员。", "", DISCLAIMER])  # 兜底文本
+        return FallbackOutcome(notice=NOTICE_HISTORY_FORBIDDEN, model_notice=None, directions=[Direction(kind="contact", text="文档归属部门负责人 / 系统管理员")], stream_text=text)  # 返回
     pool = list(rrf_pool or [])  # 候选池（可空）
     meta_map = docs_meta or {}  # manifest 索引（可空）
     directions: list[Direction] = []  # 方向参考列表

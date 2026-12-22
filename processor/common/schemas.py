@@ -24,6 +24,8 @@ class DocMeta:  # manifest 中一条文档登记记录（对应一行 YAML）
     allowed_departments: list[str]  # 允许访问的部门（可空数组，仅按角色判定）
     file_path: str  # PDF 文件路径（相对仓库根或绝对路径）
     source: str = ""  # 来源说明（可选）
+    version_label: str = ""  # 原文件上的版本写法（如 Rev.B / 第2版 / 2.0），可选
+    version_source: str = ""  # 版本号来源：filename / pdf_cover / manual / derived_from_date
 
 
 @dataclass
@@ -56,7 +58,7 @@ class Chunk:  # 切块后的一个片段（带全部元数据）
     doc_id: str  # 逻辑文档 ID
     file_title: str  # 文档标题（引用展示名）
     doc_version: str  # 版本号
-    status: str  # staging / active
+    status: str  # staging / active / archived
     effective_date: str  # 生效日期
     content: str  # 片段正文
     page: int  # 起始页（1 起）
@@ -110,6 +112,7 @@ class QueryUnderstanding:  # 查询理解的输出（a_node）
     model_status: str  # none / matched / absent
     filter_models: list[str]  # 命中 manifest 的型号原值（用于过滤）
     degraded: bool = False  # 是否发生降级（改写失败回退原问题）
+    history_intent: bool = False  # 是否请求历史版本（旧版/历史版本/已作废等，自动识别）
 
 
 @dataclass

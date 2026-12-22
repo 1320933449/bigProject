@@ -15,20 +15,22 @@ from typing import Any, Optional  # 类型注解
 
 import dotenv  # 加载 .env
 import uvicorn  # ASGI 服务器
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, Query, Request  # FastAPI 组件
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, Query, Request, UploadFile  # FastAPI 组件
 from pydantic import BaseModel  # 请求体模型
 from starlette.middleware.cors import CORSMiddleware  # 跨域
 from starlette.responses import FileResponse, StreamingResponse  # 文件与流式响应
 
 from config.app_config import app_config  # 全局配置
 from config.auth_config import auth_config  # 登录锁定等
-from processor.common.constants import SSE_ERROR, SSE_FINAL, STATUS_ANSWERED, STATUS_FALLBACK  # 常量
+from processor.common.constants import DOC_STATUS_CURRENT, DOC_STATUS_RETIRED, SSE_ERROR, SSE_FINAL, STATUS_ANSWERED, STATUS_FALLBACK  # 常量
 from processor.common.error_codes import (  # 错误码
     AUTH_FORBIDDEN, AUTH_REQUIRED, FILE_NOT_FOUND, INPUT_INVALID, LOGIN_FAILED, LOGIN_LOCKED,
-    GEN_FAILED, RETRIEVAL_UNAVAILABLE, SESSION_BUSY, KBError,
+    GEN_FAILED, RETRIEVAL_UNAVAILABLE, SESSION_BUSY, KBError, HISTORY_FORBIDDEN,
+    UPLOAD_INVALID, UPLOAD_FORBIDDEN, VERSION_CONFLICT, VERSION_TOO_LOW, PENDING_EXISTS, REVIEW_FORBIDDEN, UPLOAD_NOT_FOUND,
 )
-from processor.import_processor.validators.manifest_validator import docs_index  # manifest 现行文档索引（文件 ACL）
-from processor.query_processor.acl_expr import can_access  # 文档级 ACL 判断
+from processor.import_processor.validators.manifest_validator import load_doc_metas  # manifest 全量条目（含作废，用于历史版本 PDF 鉴权）
+from processor.query_processor.acl_expr import can_access, can_view_history  # 文档级 ACL 与历史版本权限判断
+from processor.import_processor import upload_manager  # 文档上传/审核管理（PRD v0.17）
 from processor.query_processor.runner import new_run_id, run_query  # 查询工作流入口
 from utils.auth_utils import (  # 鉴权工具
     authenticate, create_file_ticket, create_token, is_locked, register_login_failure,
@@ -88,11 +90,20 @@ class QueryRequest(BaseModel):  # POST /query 请求体
     question: str  # 用户问题（1–1000 字）
 
 
+class RejectRequest(BaseModel):  # POST /reviews/{upload_id}/reject 请求体
+    reason: str = ""  # 驳回原因
+
+
 # ==================== 公开路由 ====================
 @app.get("/chat.html")  # 单页对话界面
 async def get_chat_page() -> FileResponse:  # 返回静态 HTML
     html_path = Path(__file__).resolve().parent.parent / "pages" / "chat.html"  # web/pages/chat.html
     return FileResponse(html_path)  # 直接返回页面
+
+
+@app.get("/admin.html")  # 文档上传/审核管理页（静态页，页面内复用 /login 获取 token）
+async def get_admin_page() -> FileResponse:  # 返回静态管理页
+    return FileResponse(Path(__file__).resolve().parent.parent / "pages" / "admin.html")  # web/pages/admin.html
 
 
 @app.get("/healthz")  # 健康检查（公开，不泄露敏感信息）
@@ -220,15 +231,16 @@ async def history(session_id: str, limit: int = Query(default=50, ge=1, le=200),
 
 
 # ==================== 原 PDF 访问（鉴权 + 短期 ticket） ====================
-@app.post("/files/{doc_id}/ticket")  # 签发短期文件 ticket（浏览器打开 PDF 用；需登录 + 文档 ACL）
-async def file_ticket(doc_id: str, user=Depends(get_current_user)) -> dict[str, Any]:  # 返回带 ticket 的 URL
-    meta = _get_doc_meta_or_raise(doc_id, user)  # 查 manifest + 文档 ACL（404/403）
+@app.post("/files/{doc_id}/ticket")  # 签发短期文件 ticket（浏览器打开 PDF 用；需登录 + 文档 ACL；历史版本另需历史权限）
+async def file_ticket(doc_id: str, version: Optional[str] = Query(default=None), user=Depends(get_current_user)) -> dict[str, Any]:  # 返回带 ticket 的 URL
+    meta = _get_doc_meta_or_raise(doc_id, user, version=version)  # 查 manifest + 文档 ACL + 历史版本权限（404/403）
     ticket, ttl = create_file_ticket(user.user_id, meta.doc_id)  # 生成 300s 短期签名（绑定 user+doc）
-    return {"url": f"/files/{doc_id}?ticket={ticket}", "expires_in": ttl}  # 返回 URL 与有效期
+    suffix = f"&version={meta.version}" if version is not None else ""  # 历史版本时带版本号
+    return {"url": f"/files/{doc_id}?ticket={ticket}{suffix}", "expires_in": ttl}  # 返回 URL 与有效期
 
 
-@app.get("/files/{doc_id}")  # 原 PDF 预览 / 下载（ticket 或 Bearer，需文档 ACL）
-async def get_file(doc_id: str, ticket: Optional[str] = Query(default=None), authorization: Optional[str] = Header(default=None)):  # 返回 PDF 流
+@app.get("/files/{doc_id}")  # 原 PDF 预览 / 下载（ticket 或 Bearer，需文档 ACL；历史版本需历史权限）
+async def get_file(doc_id: str, ticket: Optional[str] = Query(default=None), version: Optional[str] = Query(default=None), authorization: Optional[str] = Header(default=None)):  # 返回 PDF 流
     user = None  # 解析当前用户
     if ticket:  # 优先用 ticket
         verified = verify_file_ticket(ticket)  # 校验签名与过期
@@ -240,23 +252,98 @@ async def get_file(doc_id: str, ticket: Optional[str] = Query(default=None), aut
         if not token:  # 未携带
             raise http_error(401, AUTH_REQUIRED, "未登录或缺少 Bearer token")  # 401
         user = user_from_token(token)  # 解析用户
-    meta = _get_doc_meta_or_raise(doc_id, user)  # 查 manifest + 文档 ACL
+    meta = _get_doc_meta_or_raise(doc_id, user, version=version)  # 查 manifest + 文档 ACL + 历史版本权限
     path = Path(meta.file_path)  # 原 PDF 路径
     if not path.exists():  # 文件不存在
         raise http_error(404, FILE_NOT_FOUND, "文件不存在")  # 404（不泄露存在性）
     return FileResponse(str(path), media_type="application/pdf", filename=path.name)  # 返回 PDF 字节流
 
 
-def _get_doc_meta_or_raise(doc_id: str, user) -> Any:  # 取 manifest 现行文档并校验 ACL（404/403）
-    try:  # manifest 读取
-        meta = docs_index().get(doc_id)  # 现行文档索引
+def _get_doc_meta_or_raise(doc_id: str, user, version: Optional[str] = None) -> Any:  # 取文档元数据并校验 ACL / 历史权限（404/403）
+    try:  # manifest 读取（全部版本）
+        metas = load_doc_metas()  # 含现行与作废条目
     except Exception:  # manifest 异常
-        meta = None  # 按不存在处理
-    if meta is None:  # 文档不存在（或已作废）
+        metas = []  # 按不存在处理
+    if version is not None:  # 指定版本（包含历史版本 / 当前版本）
+        meta = next((m for m in metas if m.doc_id == doc_id and m.version == str(version).strip()), None)  # 精确匹配 doc_id + version
+    else:  # 未指定版本：取现行版
+        meta = next((m for m in metas if m.doc_id == doc_id and m.status == DOC_STATUS_CURRENT), None)  # 现行版本
+    if meta is None:  # 不存在
         raise http_error(404, FILE_NOT_FOUND, "文件不存在")  # 404
-    if not can_access(meta.allowed_roles, meta.allowed_departments, user):  # 无权访问（E19）
+    if not can_access(meta.allowed_roles, meta.allowed_departments, user):  # 文档级 ACL（E19）
         raise http_error(403, AUTH_FORBIDDEN, "无权访问该文档")  # 403（不泄露存在性）
+    if meta.status == DOC_STATUS_RETIRED and not can_view_history(user):  # 历史版本（作废）另需历史查看权限
+        raise http_error(403, HISTORY_FORBIDDEN, "当前账号无权查看历史版本")  # 403（E21）
     return meta  # 返回 DocMeta
+
+
+# ==================== 文档上传与审核管理（PRD v0.17） ====================
+def _kb_error_to_http(exc: KBError) -> Any:  # 把上传/审核业务错误映射为 HTTP 状态码
+    if exc.code in (UPLOAD_FORBIDDEN, REVIEW_FORBIDDEN):  # 无权限
+        return http_error(403, exc.code, exc.message)  # 403
+    if exc.code in (VERSION_CONFLICT, VERSION_TOO_LOW, PENDING_EXISTS):  # 版本/待审核冲突
+        return http_error(409, exc.code, exc.message)  # 409
+    if exc.code == UPLOAD_NOT_FOUND:  # 记录不存在
+        return http_error(404, exc.code, exc.message)  # 404
+    return http_error(400, exc.code, exc.message)  # 其余按 400
+
+
+@app.post("/uploads/preview")  # 上传前预览：自动提取 doc_id / 版本号 / 标题 / 生效日期候选（不写盘）
+async def upload_preview(file: UploadFile = File(...), user=Depends(get_current_user)) -> dict[str, Any]:  # 返回候选与提示
+    data = await file.read()  # 读取上传字节
+    try:  # 调用版本候选提取
+        return upload_manager.preview_upload(file.filename or "", data, user)  # 识别封面/文件名/标题匹配
+    except KBError as exc:  # 业务错误
+        raise _kb_error_to_http(exc) from exc  # 映射 HTTP
+
+
+@app.post("/uploads")  # 上传文档/新版本 → 生成待审核记录（需登录 + 上传角色 + 本部门）
+async def upload_document(  # multipart 表单上传
+    file: UploadFile = File(...),  # PDF 文件
+    doc_id: Optional[str] = Form(default=None),  # 可选：文档编号（文件名识别失败时补填）
+    version: Optional[str] = Form(default=None),  # 可选：版本号（必须非空，可来自文件名或表单）
+    title: Optional[str] = Form(default=None),  # 新文档标题
+    category: Optional[str] = Form(default=None),  # 新文档类别 sop/fault/regulation
+    allowed_roles: Optional[str] = Form(default=None),  # 新文档角色 ACL（逗号分隔，全员可读填 ALL）
+    allowed_departments: Optional[str] = Form(default=None),  # 新文档部门 ACL（逗号分隔，可空）
+    equipment_model: Optional[str] = Form(default=None),  # 新文档设备型号（逗号分隔，可空）
+    effective_date: Optional[str] = Form(default=None),  # 生效日期 YYYY-MM-DD（默认当天）
+    user=Depends(get_current_user),  # 登录用户（上传人）
+) -> dict[str, Any]:  # 返回待审核记录摘要
+    data = await file.read()  # 读取上传字节
+    form = {"doc_id": doc_id, "version": version, "title": title, "category": category, "allowed_roles": allowed_roles, "allowed_departments": allowed_departments, "equipment_model": equipment_model, "effective_date": effective_date}  # 表单字段
+    try:  # 调用上传管理
+        rec = upload_manager.submit_upload(file.filename or "", data, user, form)  # 生成待审核记录 / 幂等跳过
+    except KBError as exc:  # 业务错误
+        raise _kb_error_to_http(exc) from exc  # 映射 HTTP
+    if rec.get("status") == "already_exists":  # 同版本同内容：幂等跳过
+        return rec  # 直接返回（不新建待审核）
+    return {"upload_id": rec["upload_id"], "doc_id": rec["doc_id"], "version": rec["version"], "status": rec["status"], "department": rec["department"], "is_new_doc": rec["is_new_doc"]}  # 摘要
+
+
+@app.get("/reviews/pending")  # 本部门待审核列表（仅同部门 DEPT_HEAD，且排除本人上传）
+async def reviews_pending(user=Depends(get_current_user)) -> dict[str, Any]:  # 返回待审核列表
+    try:  # 调用审核列表
+        items = upload_manager.list_pending_reviews(user)  # 仅本部门、排除本人上传
+    except KBError as exc:  # 无审核权限
+        raise _kb_error_to_http(exc) from exc  # 403
+    return {"items": items}  # 返回列表
+
+
+@app.post("/reviews/{upload_id}/approve")  # 审核通过并发布（同部门 DEPT_HEAD 且上传人≠审核人）
+async def review_approve(upload_id: str, user=Depends(get_current_user)) -> dict[str, Any]:  # 返回发布结果
+    try:  # 执行审核通过
+        return upload_manager.review_upload(upload_id, user, "approve")  # 更新 manifest + 入库
+    except KBError as exc:  # 业务错误
+        raise _kb_error_to_http(exc) from exc  # 映射 HTTP
+
+
+@app.post("/reviews/{upload_id}/reject")  # 驳回待审核文档
+async def review_reject(upload_id: str, req: RejectRequest, user=Depends(get_current_user)) -> dict[str, Any]:  # 返回驳回结果
+    try:  # 执行驳回
+        return upload_manager.review_upload(upload_id, user, "reject", reason=req.reason or "")  # 记录驳回原因
+    except KBError as exc:  # 业务错误
+        raise _kb_error_to_http(exc) from exc  # 映射 HTTP
 
 
 if __name__ == "__main__":  # 本地开发直接运行

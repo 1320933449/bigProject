@@ -11,6 +11,8 @@
 fastapi==0.165.0
 uvicorn==0.55.0
 pydantic==2.14.4
+# 上传/审核管理页 multipart 表单解析（FastAPI UploadFile/Form 依赖）
+python-multipart==0.0.34
 
 # LangChain / LangGraph
 langgraph==1.2.24

@@ -1,4 +1,4 @@
-"""错误码定义与 E1–E19 异常映射（error_codes）。
+"""错误码定义与 E1–E21 异常映射（error_codes）。
 
 每个错误码对应 SPEC §4.1 的一行；对外 HTTP / SSE 表现由服务层按此表处理。
 """
@@ -36,6 +36,16 @@ INGEST_LOCKED = "INGEST_LOCKED"  # 同一 doc_id 并发导入被文件锁拒绝
 INDEX_META_MISMATCH = "INDEX_META_MISMATCH"  # index_meta.json 与集合/配置不一致
 EMBEDDING_UNAVAILABLE = "EMBEDDING_UNAVAILABLE"  # Embedding API / BM25 不可用（内部错误，对外转 E7）
 
+# ===== 上传 / 审核 / 版本 / 历史版本类（v0.17 新增） =====
+UPLOAD_INVALID = "UPLOAD_INVALID"  # 上传文件非 PDF / 版本号为空 / 新文档缺元数据（E20）
+UPLOAD_FORBIDDEN = "UPLOAD_FORBIDDEN"  # 非上传角色或上传非本部门文档（E20）
+VERSION_CONFLICT = "VERSION_CONFLICT"  # 同版本号内容不同（不覆盖，E20）
+VERSION_TOO_LOW = "VERSION_TOO_LOW"  # 版本号低于当前现行版本（E20）
+PENDING_EXISTS = "PENDING_EXISTS"  # 同一文档已有待审核记录（E20）
+REVIEW_FORBIDDEN = "REVIEW_FORBIDDEN"  # 非本部门 DEPT_HEAD 或上传人自审（E20）
+UPLOAD_NOT_FOUND = "UPLOAD_NOT_FOUND"  # 待审核记录不存在（E20）
+HISTORY_FORBIDDEN = "HISTORY_FORBIDDEN"  # 无权查看历史版本 / 旧版 PDF（E21）
+
 # ===== 错误码 → PRD 异常编号（E1–E19）映射 =====
 ERROR_TO_E_CASE = {  # 每个错误码对应的 PRD §4.3 异常编号
     AUTH_REQUIRED: "E1",  # 未登录
@@ -63,6 +73,14 @@ ERROR_TO_E_CASE = {  # 每个错误码对应的 PRD §4.3 异常编号
     INGEST_LOCKED: "E18",  # 并发导入冲突
     INDEX_META_MISMATCH: "E7",  # 索引元数据不一致（检索/入库前校验）
     EMBEDDING_UNAVAILABLE: "E7",  # Embedding 不可用
+    UPLOAD_INVALID: "E20",  # 上传非法
+    UPLOAD_FORBIDDEN: "E20",  # 上传无权限
+    VERSION_CONFLICT: "E20",  # 同版本冲突
+    VERSION_TOO_LOW: "E20",  # 版本过低
+    PENDING_EXISTS: "E20",  # 待审核重复
+    REVIEW_FORBIDDEN: "E20",  # 审核无权限/自审
+    UPLOAD_NOT_FOUND: "E20",  # 待审核记录不存在
+    HISTORY_FORBIDDEN: "E21",  # 历史版本无权
 }
 
 

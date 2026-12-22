@@ -74,7 +74,9 @@ def _run_ingest(  # 入库单文档的实际步骤
     staged = index_writer.insert_staging(store, chunks, dense, sparse)  # 写入 staging（不可检索）
     # ===== 5) 切换 active（删同 doc_id 旧版本 → 当前版本置 active）=====
     result = index_writer.activate_version(store, meta.doc_id, meta.version, staged, dense, sparse)  # 两阶段切换
-    entry["deleted_old"] = result["deleted_old"]  # 记录删除的旧版本条数
+    entry["archived_old"] = result.get("archived_old", 0)  # 记录归档的旧版本条数（旧 active → archived）
+    entry["deleted_old"] = result.get("deleted_old", 0)  # 兼容旧字段（等于归档条数）
+    entry["stale_removed"] = result.get("stale_removed", 0)  # 清理的同版本旧残留条数
     entry["activated"] = result["activated"]  # 记录激活条数
     return entry  # 返回条目
 

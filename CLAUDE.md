@@ -10,8 +10,8 @@
 
 | 文档 | 作用 |
 |---|---|
-| `docs/PRD.md`（v0.16） | 需求、范围、验收门槛（§7.9）、异常流程 E1–E19（§4.3）、骨架改造（§11）；外部能力**全为腾讯云托管接口**，文档解析为本地 PyMuPDF（文本型 PDF，**本期无 OCR / 无 COS**）；向量库当前为腾讯云 CVM 自建 **Milvus**（VectorDB 未开放，保留后期可选）；LLM 关闭思考链（`LLM_REASONING_EFFORT=none`）、`HYDE_TIMEOUT=4.0s` |
-| `docs/SPEC.md`（v1.7） | 目录结构（§2）、架构决策 D1–D12（§3）、公共契约（§4）、五模块接口（§5）、数据流（§6）、任务 T0.1–T7.5（§7）、依赖（§8）、最小验证命令（§9） |
+| `docs/PRD.md`（v0.18） | 需求、范围、验收门槛（§7.9）、异常流程 E1–E19（§4.3）、骨架改造（§11）；外部能力**全为腾讯云托管接口**，文档解析为本地 PyMuPDF（文本型 PDF，**本期无 OCR / 无 COS**）；向量库当前为腾讯云 CVM 自建 **Milvus**（VectorDB 未开放，保留后期可选）；LLM 关闭思考链（`LLM_REASONING_EFFORT=none`）、`HYDE_TIMEOUT=4.0s`；v0.17 新增角色 PROCESS/DEPT_HEAD、上传/审核管理页、三态版本（pending_review/active/archived）、历史版本受控查询 |
+| `docs/SPEC.md`（v1.9） | 目录结构（§2）、架构决策 D1–D12（§3）、公共契约（§4）、五模块接口（§5）、数据流（§6）、任务 T0.1–T7.5（§7）、依赖（§8）、最小验证命令（§9） |
 
 冲突时：需求口径以 PRD 为准，接口 / 命令 / 任务编号以 SPEC 为准。发现文档不一致先提出，不要自行改口径。
 
@@ -36,7 +36,7 @@
 - **检索增强**：多路召回（原查询 ∥ HyDE）+ RRF（k=60，排名从 1 起算，候选池 20）+ 腾讯云知识引擎原子能力 `RunRerank`（`lkeap.tencentcloudapi.com`，Version 2024-05-22，`lke-reranker-base`，地域 `ap-guangzhou` / `ap-beijing`；返回原始分，可负，不做 sigmoid；Query+Docs 总长 ≤ 2000 字符，候选文本截断后送打分；阈值 `RERANK_SCORE_THRESHOLD` 以原始分标定 + top 5）
 - **LLM**：腾讯云混元/TokenHub OpenAI 兼容端点（`ChatOpenAI`，`OPENAI_API_BASE / OPENAI_API_KEY / LLM_DEFAULT_MODEL`，流式，`temperature ≤ 0.2`；`LLM_REASONING_EFFORT=none` 关闭推理模型思考链：首字约 0.6s、生成节点约 2s；`HYDE_TIMEOUT=4.0s`、HyDE 提示词限 120 字）
 - **存储**：MongoDB（本地调试容器或腾讯云数据库 MongoDB 托管；会话 + 多轮历史，按 `(user_id, session_id)`）、云硬盘 `data/raw/` 原始 PDF 与 `data/parsed/` 解析缓存、`data/index_meta.json`、入库/评测报告（本期不使用 COS）
-- **服务**：FastAPI（端口 8001）+ SSE（`DELTA` / `FINAL` / `ERROR`）+ 静态页 `web/pages/chat.html`；鉴权 HS256 JWT（token 只含 `user_id`，角色实时读 `config/users.yaml`）+ 文档级 ACL + 文件 ticket（300s）
+- **服务**：FastAPI（端口 8001）+ SSE（`DELTA` / `FINAL` / `ERROR`）+ 静态页 `web/pages/chat.html` + 文档上传/审核管理页 `web/pages/admin.html`；鉴权 HS256 JWT（token 只含 `user_id`，角色实时读 `config/users.yaml`）+ 文档级 ACL + 文件 ticket（300s）；角色新增 `PROCESS`（工艺工程师）、`DEPT_HEAD`（部门负责人/审核人）；上传版本候选自动提取（方案 B：文件名 + PDF 封面前 3 页，识别不到手工填）与上传/审核/历史版本权限见 PRD v0.18 §5.2.8/§5.3.3/§5.4.1
 - **评测**：RAGAS（仅在可回答题计算；裁判 LLM = 腾讯云混元 API，裁判 Embedding = 腾讯云 Embedding API，**不得走默认 OpenAI、不用本地 BGE-M3**）+ 自定义指标（Recall@20/5、nDCG@5、引用正确率、错误置信回答率、兜底合格率、方向给出率、越权泄露率、多轮改写正确率、延迟）
 - **部署**：腾讯云 **CPU** 云服务器 + Docker Compose（`api` 单容器；本地调试可选 `mongo` 容器；仅回退时追加 `milvus+etcd+minio`）；**不再租用 GPU**；外部能力全部走腾讯云托管 API（混元 / Embedding / RunRerank / VectorDB）；PDF 解析在 `api`/CLI 本机完成
 - **明确不用**：本地 BGE-M3 / BGE-Reranker / MinerU / torch 推理栈、自建 rerank 服务、GPU 实例、**OCR / 扫描件解析（后期迭代）**、**COS（本期不用）**、Chroma、Streamlit、DashScope、百炼 MCP 联网搜索、第三方 rerank API、OpenAI Embedding、应用侧 MinIO、xlsx 解析、图片 VL 摘要（默认关闭）、英文语料、商品名短路逻辑、父子块切片、Web 导入页 / `import_service`
@@ -86,7 +86,7 @@
 
 ## 工作方式
 
-1. **当前阶段（用户已确认）**：暂不按“一次只实现一个模块、先给计划再改代码”的分步方式推进；按 PRD v0.16 / SPEC v1.7 的定稿口径整体实现 MVP（外部腾讯云接口做适配层，无凭证时用 fake 跑单测）。实现仍须遵守“编码规范（强制）”与 SPEC §4/§5 契约。
+1. **当前阶段（用户已确认）**：暂不按“一次只实现一个模块、先给计划再改代码”的分步方式推进；按 PRD v0.18 / SPEC v1.9 的定稿口径整体实现 MVP（外部腾讯云接口做适配层，无凭证时用 fake 跑单测）。实现仍须遵守“编码规范（强制）”与 SPEC §4/§5 契约。
 2. 若用户之后要求回到分步模式（一次一个模块、先计划后改代码），以用户明确要求为准。
 3. 改动必须遵循 SPEC §4 公共契约（错误码 §4.1、SSE §4.2、REST §4.3、数据结构 §4.4）与 §5 五模块输入 / 输出接口；需要变更契约时同步更新 SPEC。
 4. 完成后按验收项逐条报告，并贴出验证命令的真实结果（没跑或失败都要说明，不得声称通过）。

@@ -63,7 +63,8 @@ def _validate_one(raw: dict[str, Any], roles: set[str], departments: set[str]) -
             problems.append(f"{doc_id}: allowed_departments 中的部门 {dept} 不在 users.yaml 中")  # 记录问题
     if raw.get("doc_id") and len(str(raw.get("doc_id"))) > 64:  # doc_id 长度限制（schema VARCHAR(64)）
         problems.append(f"{doc_id}: doc_id 超过 64 字符")  # 记录问题
-    if raw.get("version") and (not str(raw.get("version")).strip() or len(str(raw.get("version"))) > 32):  # 版本号为空或过长
+    version_text = str(raw.get("version") or "").strip()  # 版本号（去空白；None/空串统一为空）
+    if not version_text or len(version_text) > 32:  # 版本号强制非空且不超过 32 字符（PRD v0.17）
         problems.append(f"{doc_id}: version 不能为空且不超过 32 字符")  # 记录问题
     return problems  # 返回问题列表
 
@@ -87,11 +88,12 @@ def validate_manifest(  # 校验整个 manifest，通过则返回 DocMeta 列表
             problems.append("存在不是映射结构的文档条目")  # 记录问题
             continue  # 跳过该条
         problems.extend(_validate_one(raw, roles, departments))  # 单条规则校验
+        version_text = str(raw.get("version") or "").strip()  # 版本号（去空白；构造 DocMeta 与校验共用）
         try:  # 尝试构造 DocMeta（规范化可选字段）
             metas.append(DocMeta(  # 构造
                 doc_id=str(raw.get("doc_id", "")),  # 文档 ID
                 title=str(raw.get("title", "")),  # 标题
-                version=str(raw.get("version", "")),  # 版本
+                version=version_text,  # 版本（已去空白）
                 status=str(raw.get("status", "")),  # 状态
                 effective_date=str(raw.get("effective_date", "")),  # 生效日期
                 supersedes=(str(raw["supersedes"]) if raw.get("supersedes") not in (None, "") else None),  # 替代版本号
@@ -103,6 +105,8 @@ def validate_manifest(  # 校验整个 manifest，通过则返回 DocMeta 列表
                 allowed_departments=[str(x) for x in (raw.get("allowed_departments") or [])],  # 部门 ACL
                 file_path=str(raw.get("file_path", "")),  # 文件路径
                 source=str(raw.get("source", "")),  # 来源
+                version_label=str(raw.get("version_label") or ""),  # 原文件版本写法（可选）
+                version_source=str(raw.get("version_source") or ""),  # 版本来源（可选）
             ))
         except Exception as exc:  # 构造失败
             problems.append(f"{raw.get('doc_id', '<missing>')}: 字段无法解析：{exc}")  # 记录问题
